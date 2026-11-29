@@ -71,6 +71,9 @@ class Pendant:
         self.cola_gui: "queue.Queue" = queue.Queue()
         self.puntos = self._cargar_puntos()
         self._vivo = True
+        self._pinza_lock = threading.Lock()
+        self._pinza_objetivo = None
+        self._pinza_ocupada = False
 
         raiz.title("Teach pendant - Brazo RR 2 GDL (U3)")
         raiz.minsize(1040, 640)
@@ -429,12 +432,46 @@ class Pendant:
         self.log(f"✓ Pinza {cual} = {ang}° guardada en u3/programas.json", "ok")
 
     def mover_pinza(self, var, accion):
+        """Manda la pinza a un angulo SIN acumular ordenes.
+
+        Cada orden de pinza tarda 0.3 s. Con clics rapidos, antes se formaban
+        en la cola del robot y el servo iba varios clics atras de lo que se
+        veia en pantalla (y "Guardar como..." guardaba un angulo que el servo
+        aun no alcanzaba). Ahora solo hay UNA orden en vuelo: los clics que
+        llegan mientras tanto solo cambian el objetivo, y al terminar se manda
+        el ultimo. El servo siempre termina en el angulo de la pantalla."""
         try:
             ang = int(var.get())                 # se lee aqui, en el hilo de Tk
         except (tk.TclError, ValueError):
             self.log("✗ Pinza: escribe un ángulo entero de 0 a 180", "err")
             return
-        self._en_hilo(f"Pinza: {accion} ({ang}°)", lambda: self.robot.grip(ang))
+        if not self.robot:
+            self.log("✗ Pinza: primero conecta el robot", "err")
+            return
+        with self._pinza_lock:
+            self._pinza_objetivo = ang
+            if self._pinza_ocupada:
+                return                           # el hilo en curso lo recoge
+            self._pinza_ocupada = True
+        threading.Thread(target=self._hilo_pinza, daemon=True).start()
+
+    def _hilo_pinza(self):
+        enviado = None
+        while True:
+            with self._pinza_lock:
+                ang = self._pinza_objetivo
+                if ang == enviado:
+                    self._pinza_ocupada = False
+                    return
+            try:
+                self.robot.grip(ang)
+                self.log(f"✓ Pinza en {ang}°", "ok")
+            except ErrorRobot as e:
+                self.log(f"✗ Pinza {ang}°: rechazado por el robot, {P.nombre_error(e.codigo)}", "err")
+                self._explicar_fallo(e.codigo)
+            except Exception as e:                      # noqa: BLE001
+                self.log(f"✗ Pinza {ang}°: {e}", "err")
+            enviado = ang
 
     MOTIVOS = {
         "PARO_EMERGENCIA": "se presionó el hongo: libéralo (girándolo) y pulsa CLEAR",
