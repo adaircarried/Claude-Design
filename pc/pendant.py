@@ -35,6 +35,8 @@ import time
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "u3"))
 import cinematica as K
 import protocolo as P
 from robot import ErrorRobot, Robot, SinRespuesta
@@ -215,8 +217,8 @@ class Pendant:
         # --- Pinza (U3) ---------------------------------------------------
         fg = ttk.LabelFrame(f, text="Pinza (servo SG90)", padding=6)
         fg.pack(fill="x", pady=(0, 6))
-        self.pinza_abierta = tk.IntVar(value=60)
-        self.pinza_cerrada = tk.IntVar(value=15)
+        self.pinza_abierta = tk.IntVar(value=90)
+        self.pinza_cerrada = tk.IntVar(value=90)
         self.pinza_libre = tk.IntVar(value=90)
         for fila, (texto, var, accion) in enumerate((
                 ("Abierta", self.pinza_abierta, "Abrir"),
@@ -229,9 +231,22 @@ class Pendant:
             ttk.Button(fg, text=accion, width=8, command=lambda v=var, a=accion: self.mover_pinza(v, a)
                        ).grid(row=fila, column=3, padx=2, pady=2)
         ttk.Label(fg, foreground="gray", wraplength=260,
-                  text="Ajusta Cerrada hasta que la ficha quede firme sin que el servo "
-                       "zumbe fuerte. Copia los dos valores a u3/config.json."
+                  text="Ajusta Cerrada de 5 en 5 hasta que la ficha quede firme sin que "
+                       "el servo zumbe fuerte. Copia los dos valores a u3/programas.json."
                   ).grid(row=3, column=0, columnspan=4, sticky="w")
+
+        # --- Subrutinas (U3): programas.json + los puntos de abajo ------------
+        fs = ttk.LabelFrame(f, text="Subrutinas (u3/programas.json)", padding=6)
+        fs.pack(fill="x", pady=(0, 6))
+        self.sub_nombre = tk.StringVar()
+        self.sub_n = tk.IntVar(value=4)
+        self.cb_sub = ttk.Combobox(fs, textvariable=self.sub_nombre, state="readonly", width=20)
+        self.cb_sub.grid(row=0, column=0, padx=2, pady=2)
+        ttk.Label(fs, text="col").grid(row=0, column=1)
+        ttk.Spinbox(fs, from_=1, to=7, textvariable=self.sub_n, width=3).grid(row=0, column=2, padx=2)
+        ttk.Button(fs, text="Ejecutar", command=self.ejecutar_subrutina).grid(row=0, column=3, padx=2)
+        ttk.Button(fs, text="↻", width=3, command=self._cargar_subrutinas).grid(row=0, column=4)
+        self._cargar_subrutinas()
 
         fp = ttk.LabelFrame(f, text="Puntos enseñados", padding=6)
         fp.pack(fill="both", expand=True)
@@ -312,6 +327,48 @@ class Pendant:
             except Exception as e:
                 self.log(f"✗ {nombre}: {type(e).__name__}: {e}", "err")
         threading.Thread(target=tarea, daemon=True).start()
+
+    def _cargar_subrutinas(self):
+        try:
+            with open(os.path.join(os.path.dirname(ARCHIVO_PUNTOS), "u3", "programas.json"),
+                      encoding="utf-8") as fh:
+                nombres = list(json.load(fh)["subrutinas"])
+        except Exception as e:                          # noqa: BLE001
+            self.log(f"✗ No se pudo leer u3/programas.json: {e}", "err")
+            nombres = []
+        self.cb_sub.configure(values=nombres)
+        if nombres and self.sub_nombre.get() not in nombres:
+            self.sub_nombre.set(nombres[0])
+
+    def _operador(self, mensaje):
+        """Instruccion OPERADOR de una subrutina: el aviso se muestra en el hilo
+        de Tk y la subrutina (en su propio hilo) espera a que se acepte."""
+        listo = threading.Event()
+        def mostrar():
+            messagebox.showinfo("Subrutina", mensaje, parent=self.raiz)
+            listo.set()
+        self.cola_gui.put(("fn", mostrar))
+        listo.wait()
+
+    def ejecutar_subrutina(self):
+        nombre = self.sub_nombre.get()                  # en el hilo de Tk
+        try:
+            n = int(self.sub_n.get())
+        except (tk.TclError, ValueError):
+            n = 1
+        if not nombre:
+            return
+        def tarea():
+            from programa import Programa
+            from robot_adapter import RobotSerial
+            u3 = os.path.join(os.path.dirname(ARCHIVO_PUNTOS), "u3")
+            with open(os.path.join(u3, "config.json"), encoding="utf-8") as fh:
+                cfg = json.load(fh)
+            # latido=False: el hilo de sondeo del pendant ya alimenta el watchdog
+            robot = RobotSerial(robot=self.robot, latido=False)
+            prog = Programa.desde_archivos(robot, cfg, log=self.log, operador=self._operador)
+            prog.ejecutar(nombre, n=n)
+        self._en_hilo(f"Subrutina {nombre} (col {n})", tarea)
 
     def mover_pinza(self, var, accion):
         try:
@@ -571,8 +628,9 @@ class Pendant:
         if not self.robot:
             self.log("✗ Primero conecta el robot", "err")
             return
-        nombre = simpledialog.askstring("Guardar punto", "Nombre del punto (ej. sobre_dispensador):",
-                                        parent=self.raiz)
+        nombre = simpledialog.askstring(
+            "Guardar punto", "Nombre del punto. Los que usan las subrutinas de la U3:\n"
+            "home, toma, col1, col2, ... col7", parent=self.raiz)
         if not nombre:
             return
         nombre = nombre.strip().replace(" ", "_")

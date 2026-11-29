@@ -1,5 +1,5 @@
 {
-  "_nota": "Coordenadas en mm, marco de la base (origen bajo el hombro, X alejándose de la pared, Y hacia arriba). Los valores son ENSEÑADOS con jog; estos son iniciales.",
+  "_nota": "Coordenadas en mm, marco de la BASE (origen en la mesa bajo el hombro, X alejandose de la pared, Y hacia arriba). El tablero va con su borde a 60 mm de la cara de la pared (col 1 en x = 46). home, dispensador y columnas_soltar son INICIALES: solo los usa el modo --sim. En el robot real se usan los puntos ensenados con el pendant (pc/puntos.json) y las subrutinas de programas.json.",
   "puerto_serial": "COM7",
   "camara": 0,
   "profundidad_minimax": 6,
@@ -9,101 +9,93 @@
     "robot": "rojo"
   },
   "tablero": {
-    "x_col1": -14.0,
+    "x_col1": 46.0,
     "y_fila1": 30.0,
     "paso_col": 28.0,
     "paso_fila": 24.0
   },
-  "pinza": {
-    "abierta_grados": 60,
-    "cerrada_grados": 15
-  },
   "home": [
-    120.0,
-    250.0
+    210.0,
+    280.0
   ],
   "dispensador": {
-    "aproximacion": [
-      200.0,
-      230.0
-    ],
     "toma": [
-      200.0,
-      199.0
+      270.0,
+      229.0
     ]
   },
   "columnas_soltar": [
     [
-      -14,
+      46,
       199
     ],
     [
-      14,
+      74,
       199
     ],
     [
-      42,
+      102,
       199
     ],
     [
-      70,
+      130,
       199
     ],
     [
-      98,
+      158,
       199
     ],
     [
-      126,
+      186,
       199
     ],
     [
-      154,
+      214,
       199
     ]
   ],
-  "altura_aproximacion": 30.0,
   "puntos_calibracion": [
     [
-      -20,
-      60
+      40,
+      70
     ],
     [
-      80,
-      60
+      130,
+      70
     ],
     [
-      180,
-      60
+      210,
+      70
     ],
     [
-      -20,
-      140
+      40,
+      125
     ],
     [
-      80,
-      140
+      130,
+      125
     ],
     [
-      180,
-      140
+      210,
+      125
     ],
     [
-      -20,
-      220
+      40,
+      180
     ],
     [
-      80,
-      220
+      130,
+      180
     ],
     [
-      180,
-      220
+      210,
+      180
     ]
   ],
   "camara_ajustes": {
     "_nota": "C270 en Windows con DirectShow. Ajustar exposicion (negativa = mas oscura) hasta ver fichas sin saturar.",
     "exposicion": -6,
     "balance_blancos_K": 4500
-  }
+  },
+  "confirmar_turno": true
 }

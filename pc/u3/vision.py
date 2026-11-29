@@ -92,11 +92,12 @@ class GeometriaTablero:
     y_fila1: float         # centro de la fila de abajo
     paso_col: float = 28.0
     paso_fila: float = 24.0
-    # Se muestrea un ANILLO, no un círculo: entre el agujero trasero (Ø10)
-    # y la ventana frontal (Ø18). En una celda vacía el anillo ve la cara
-    # interior gris de la placa trasera, nunca lo que hay detrás del tablero.
-    r_int: float = 6.5             # mm; mayor que el radio del agujero trasero (5)
-    r_ext: float = 8.5             # mm; menor que el radio de la ventana frontal (9)
+    # Ventanas de Ø18 en las DOS caras: una celda vacía deja ver lo que hay
+    # detrás del tablero. Se muestrea un círculo de 7 mm de radio (dentro de la
+    # ventana de 9 mm) y la protección contra lecturas falsas la dan
+    # leer_jugada (reglas del juego) y la confirmación de turno del orquestador.
+    r_int: float = 0.0             # mm; 0 = círculo completo
+    r_ext: float = 7.0             # mm; menor que el radio de la ventana (9)
 
     def centros(self):
         c = np.zeros((FILAS, COLUMNAS, 2))

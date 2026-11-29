@@ -283,12 +283,18 @@
 
 #define GRIP_MIN_DEG            0       /* rango que acepta el comando GRIP:  */
 #define GRIP_MAX_DEG            180     /* fuera de el -> FUERA_DE_RANGO      */
-#define GRIP_OPEN_DEG           60      /* [AJUSTAR] comando OPEN             */
-#define GRIP_CLOSED_DEG         15      /* [AJUSTAR] comando CLOSE            */
+#define GRIP_OPEN_DEG           90      /* [AJUSTAR] comando OPEN             */
+#define GRIP_CLOSED_DEG         90      /* [AJUSTAR] comando CLOSE (90 = sin
+                                           calibrar: no se mueve)             */
 #define GRIP_SETTLE_MS          300     /* el SG90 gira 60 grados en ~0.1 s:
                                            300 ms bastan para abrir o cerrar */
 #define GRIP_MAX_WAIT_MS        3000    /* espera maxima que acepta el comando */
-#define GRIP_OPEN_AT_BOOT       1       /* al arrancar, la pinza se abre      */
+#define GRIP_OPEN_AT_BOOT       0       /* 1 = al arrancar va a GRIP_OPEN_DEG.
+                                           En 0 hasta calibrar la pinza: un
+                                           angulo equivocado al encender forzaria
+                                           el servo contra el tope mecanico. Sin
+                                           senal el SG90 queda suelto, y el
+                                           programa de juego la abre al empezar */
 
 /* ===========================================================================
  * 6d. PARO DE EMERGENCIA (U3)

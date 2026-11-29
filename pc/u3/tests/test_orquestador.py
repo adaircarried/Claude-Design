@@ -1,0 +1,26 @@
+import os, sys, json, random
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import conecta4 as c4, orquestador as oq
+from robot_adapter import RobotSimulado
+
+def test_partidas_simuladas_terminan():
+    cfg = json.load(open(os.path.join(os.path.dirname(__file__), "..", "config.json")))
+    cfg["profundidad_minimax"] = 4
+    oq.time.sleep = lambda s: None
+    random.seed(3)
+    resultados = []
+    for _ in range(5):
+        ref = [None]
+        azar = lambda t: random.choice(c4.columnas_validas(t))
+        ref[0] = oq.Juego(cfg, RobotSimulado(verbose=False), oq.lector_simulado(ref, azar), log=lambda *a: None)
+        assert ref[0].jugar() == "FIN"
+        resultados.append(c4.ganador(ref[0].t))
+    assert resultados.count(c4.ROBOT) >= 4
+
+def test_pausa_si_aparece_ficha_imposible():
+    cfg = json.load(open(os.path.join(os.path.dirname(__file__), "..", "config.json")))
+    def leer(esperado=None, actual=None):
+        t = c4.tablero_vacio(); t[0][0] = c4.HUMANO; t[0][1] = c4.HUMANO   # dos fichas a la vez
+        return t
+    j = oq.Juego(cfg, RobotSimulado(verbose=False), leer, log=lambda *a: None)
+    assert j.jugar() == "PAUSA"
