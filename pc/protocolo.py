@@ -84,6 +84,7 @@ class Err(IntEnum):
     RAMA_CODO = 0x0E
     TRAYECTORIA = 0x0F
     ABORTADO = 0x10
+    PARO_EMERGENCIA = 0x11    # U3: hongo presionado, o sin CLEAR tras soltarlo
 
 
 FLAG_DIR = 0x01       # JOG en sentido negativo
@@ -94,7 +95,7 @@ ESTADOS = ["ARRANQUE", "SIN_REFERENCIA", "REFERENCIANDO", "LISTO",
            "EN_MOVIMIENTO", "DETENIDO", "DRIVERS_LIBRES", "FALLO"]
 FALLOS = ["ninguno", "FINAL_DE_CARRERA", "HOMING_SIN_EXITO", "LIMITE_ARTICULAR",
           "FUERA_DE_ESPACIO", "PARO_USUARIO", "COLA_LLENA", "DESBORDE_RX",
-          "ENLACE_PERDIDO"]
+          "ENLACE_PERDIDO", "PARO_EMERGENCIA"]
 
 
 def nombre_error(codigo: int) -> str:
@@ -161,6 +162,10 @@ def pl_setzero(pasos1: int, pasos2: int) -> bytes:
 
 def pl_pausa(ms: int) -> bytes:
     return struct.pack("<H", ms)
+
+def pl_pinza(grados: int, espera_ms: int = 0) -> bytes:
+    """u8 angulo del servo, u16 espera en ms (0 = la del firmware, 300 ms)."""
+    return struct.pack("<BH", grados, espera_ms)
 
 
 # --- Respuestas decodificadas ---------------------------------------------------

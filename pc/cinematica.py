@@ -19,11 +19,23 @@ from __future__ import annotations
 import math
 
 # Deben coincidir con LINK_L1_MM, LINK_L2_MM y WS_* de src/config.h
-L1_MM = 200.0
-L2_MM = 150.0
-R_MIN_EFECTIVO_MM = 141.7     # impuesto por el limite del codo (+-135 grados)
-R_MAX_MM = 340.0
-Y_MIN_MM = -250.0
+L1_MM = 220.0                 # medido el 29 nov (eje hombro -> eje codo)
+L2_MM = 190.0                 # eje codo -> centro de la ficha sujeta
+R_MIN_EFECTIVO_MM = 159.3     # impuesto por el limite del codo (+-135 grados)
+R_MAX_MM = 400.0
+Y_MIN_MM = -380.0
+X_MIN_MM = -30.0              # pared en X = -35 mm
+H_HOMBRO_MM = 402.0           # mesa -> eje del hombro (marco de la base)
+
+
+def base_a_hombro(x: float, y: float) -> tuple[float, float]:
+    """Marco de la BASE (origen en la mesa bajo el hombro; lo usan config.json,
+    la vision y el juego) -> marco del HOMBRO (el del firmware)."""
+    return x, y - H_HOMBRO_MM
+
+
+def hombro_a_base(x: float, y: float) -> tuple[float, float]:
+    return x, y + H_HOMBRO_MM
 
 
 def directa(q1_deg: float, q2_deg: float) -> tuple[float, float]:

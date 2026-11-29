@@ -25,6 +25,8 @@ typedef enum {
     IK_OUT_OF_REACH  = 1,   /* r > WS_R_MAX_MM  */
     IK_TOO_CLOSE     = 2,   /* r < WS_R_MIN_MM  */
     IK_BELOW_TABLE   = 3,   /* y < WS_Y_MIN_MM  */
+    IK_WALL          = 5,   /* x < WS_X_MIN_MM: la punta o el codo
+                               chocarian con la pared                  */
     IK_JOINT_LIMIT   = 4    /* solucion valida geometricamente, pero fuera
                                de los limites articulares mecanicos          */
 } IkResult_t;

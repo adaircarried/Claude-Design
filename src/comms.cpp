@@ -1,3 +1,4 @@
+#include "gripper.h"
 #include "comms.h"
 #include "config.h"
 #include "types.h"
@@ -108,7 +109,9 @@ static void print_help(void)
     report_line("TELEM ON|OFF         flujo periodico de telemetria cada 100 ms");
     report_line("ENABLE / DISABLE     energiza / libera los drivers");
     report_line("                     CUIDADO: DISABLE deja caer el brazo");
-    report_line("CLEAR                borra el fallo actual");
+    report_line("CLEAR                borra el fallo actual (tras el hongo: liberarlo primero)");
+    report_line("GRIP <grados> [ms]   mueve la pinza y espera (por defecto 300 ms)");
+    report_line("OPEN / CLOSE         pinza a GRIP_OPEN_DEG / GRIP_CLOSED_DEG de config.h");
     report_line("SAVE                 guarda velocidad y codo en memoria no volatil");
     report_line("HELP                 esta ayuda");
     report_line("--- FIN ---");
@@ -188,6 +191,28 @@ static void handle_line(char *line)
         return;
     }
 
+    /* ---- PINZA (U3) ----------------------------------------------------
+     * Va por la cola como cualquier movimiento: si hay un MOVL en curso, la
+     * pinza espera a que termine. */
+    if (!strcmp(cmd, "GRIP") || !strcmp(cmd, "OPEN") || !strcmp(cmd, "CLOSE")) {
+        int32_t ang;
+        if (!strcmp(cmd, "OPEN"))       ang = GRIP_OPEN_DEG;
+        else if (!strcmp(cmd, "CLOSE")) ang = GRIP_CLOSED_DEG;
+        else {
+            if (!a1) { report_line("ERR SINTAXIS: GRIP <grados> [espera_ms]"); return; }
+            ang = atoi(a1);
+        }
+        const int32_t wait = (!strcmp(cmd, "GRIP") && a2) ? atoi(a2) : 0;
+        if (!gripper_angle_valid(ang)) {
+            report_printf("ERR GRIP_RANGO %ld fuera de [%d, %d]\n", (long)ang, GRIP_MIN_DEG, GRIP_MAX_DEG);
+            return;
+        }
+        if (wait < 0 || wait > GRIP_MAX_WAIT_MS) { report_line("ERR GRIP_ESPERA fuera de rango"); return; }
+        if (enqueue(MOTION_GRIPPER, (float)wait, 0, 0, ang))
+            report_printf("OK GRIP %ld encolado\n", (long)ang);
+        return;
+    }
+
     if (!strcmp(cmd, "JOG")) {
         if (!a1 || !a2) { report_line("ERR SINTAXIS: JOG <eje> <grados>"); return; }
         const int   axis = atoi(a1);
@@ -229,6 +254,7 @@ static void handle_line(char *line)
             case IK_OUT_OF_REACH: m = "fuera de alcance";         break;
             case IK_TOO_CLOSE:    m = "demasiado cerca del eje";  break;
             case IK_BELOW_TABLE:  m = "por debajo del limite Y";  break;
+            case IK_WALL:         m = "chocaria con la pared";    break;
             case IK_JOINT_LIMIT:  m = "excede limites articulares"; break;
             default: break;
             }
@@ -294,8 +320,8 @@ static void handle_line(char *line)
     }
 
     if (!strcmp(cmd, "CLEAR")) {
-        sv_cmd_clear();
-        report_line("OK CLEAR");
+        if (sv_cmd_clear()) report_line("OK CLEAR");
+        else report_line("ERR PARO_EMERGENCIA: el hongo sigue presionado. Giralo para liberarlo y repite CLEAR");
         return;
     }
 

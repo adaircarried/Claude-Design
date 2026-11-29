@@ -28,9 +28,11 @@ typedef enum {
     MOTION_MOVL    = 2,   /* interpolacion lineal en cartesiano            */
     MOTION_HOME    = 3,   /* rutina de referenciado                        */
     MOTION_STOP    = 4,   /* parada con desaceleracion (ver nota abajo)    */
-    MOTION_GRIPPER = 5,   /* RESERVADO PARCIAL 3: abrir/cerrar la pinza.
-                             Se declara ya para que el enum no cambie de
-                             numeracion cuando llegue el momento.           */
+    MOTION_GRIPPER = 5,   /* U3: mover el servo de la pinza y esperar a
+                             que llegue. aux = angulo, target_a = espera
+                             en ms. Va por la cola como cualquier
+                             movimiento: asi una subrutina "baja, cierra,
+                             sube" se ejecuta en orden.                     */
     MOTION_TEST    = 6,   /* prueba de perdida de pasos (ver motion.cpp)   */
     MOTION_SETZERO = 7    /* cero enseñado: "la pose actual vale target_a,
                              target_b grados". Va por la cola, y no como
@@ -102,7 +104,9 @@ typedef enum {
     ERR_NO_IMPLEMENTADO  = 0x0D,
     ERR_RAMA_CODO        = 0x0E,
     ERR_TRAYECTORIA      = 0x0F,
-    ERR_ABORTADO         = 0x10   /* un STOP o un fallo lo interrumpio */
+    ERR_ABORTADO         = 0x10,  /* un STOP o un fallo lo interrumpio */
+    ERR_PARO_EMERGENCIA  = 0x11   /* U3: el hongo esta presionado o no se
+                                     ha hecho CLEAR tras soltarlo        */
 } ErrCode_t;
 
 /* ---------------------------------------------------------------------------
@@ -143,7 +147,8 @@ typedef enum {
     FAULT_ESTOP           = 5,  /* paro solicitado por el usuario            */
     FAULT_QUEUE_FULL      = 6,
     FAULT_RX_OVERFLOW     = 7,  /* preparado para el Parcial 2               */
-    FAULT_LINK_LOST       = 8   /* el watchdog del enlace paro el robot      */
+    FAULT_LINK_LOST       = 8,  /* el watchdog del enlace paro el robot      */
+    FAULT_EMERGENCY       = 9   /* U3: hongo de paro presionado              */
 } FaultCode_t;
 
 /* Configuracion del codo. Debe mantenerse CONSTANTE a lo largo de una

@@ -32,6 +32,7 @@ IkResult_t kin_point_in_workspace_tol(float x, float y, float tol_mm)
     if (r > WS_R_MAX_MM + tol_mm) return IK_OUT_OF_REACH;
     if (r < WS_R_MIN_MM - tol_mm) return IK_TOO_CLOSE;
     if (y < WS_Y_MIN_MM - tol_mm) return IK_BELOW_TABLE;
+    if (x < WS_X_MIN_MM - tol_mm) return IK_WALL;
     return IK_OK;
 }
 
@@ -42,8 +43,13 @@ IkResult_t kin_point_in_workspace(float x, float y)
 
 bool kin_joints_in_limits_tol(float q1_deg, float q2_deg, float tol_deg)
 {
-    return (q1_deg >= A1_MIN_DEG - tol_deg && q1_deg <= A1_MAX_DEG + tol_deg &&
-            q2_deg >= A2_MIN_DEG - tol_deg && q2_deg <= A2_MAX_DEG + tol_deg);
+    if (!(q1_deg >= A1_MIN_DEG - tol_deg && q1_deg <= A1_MAX_DEG + tol_deg &&
+          q2_deg >= A2_MIN_DEG - tol_deg && q2_deg <= A2_MAX_DEG + tol_deg))
+        return false;
+    /* El CODO tampoco puede tocar la pared. Su X solo depende de q1; el margen
+     * en grados se convierte a mm sobre el radio del brazo. */
+    const float codo_x = LINK_L1_MM * cosf(deg2rad(q1_deg));
+    return codo_x >= WS_X_MIN_MM - LINK_L1_MM * deg2rad(tol_deg);
 }
 
 bool kin_joints_in_limits(float q1_deg, float q2_deg)

@@ -98,6 +98,12 @@ class TestProtocolo(unittest.TestCase):
         self.assertTrue(pong.coincide_con_pc())
         self.assertEqual(pong.bus(), "115200 8E1")
 
+    def test_payload_pinza(self):
+        # u8 angulo + u16 espera little-endian: 15 grados, 300 ms -> 0F 2C 01
+        self.assertEqual(P.pl_pinza(15, 300), bytes([0x0F, 0x2C, 0x01]))
+        self.assertEqual(P.Err(0x11).name, "PARO_EMERGENCIA")
+        self.assertEqual(P.FALLOS[9], "PARO_EMERGENCIA")
+
     def test_payload_excesivo(self):
         with self.assertRaises(ValueError):
             P.construir(0, P.Cmd.PING, payload=bytes(33))

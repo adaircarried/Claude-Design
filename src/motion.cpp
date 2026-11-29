@@ -5,6 +5,7 @@
 #include "homing.h"
 #include "persistence.h"
 #include "telemetry.h"
+#include "gripper.h"
 #include <math.h>
 
 /* ===========================================================================
@@ -33,10 +34,12 @@ typedef enum {
     EXEC_IDLE = 0,   /* esperando un setpoint                               */
     EXEC_POINT,      /* JOG o MOVJ en curso: solo hay que esperar           */
     EXEC_LINE,       /* MOVL en curso: hay que alimentar el target cada tick*/
+    EXEC_GRIP,       /* pinza moviendose: se espera GRIP_SETTLE_MS          */
     EXEC_STOPPING    /* frenando tras un abort                              */
 } ExecState_t;
 
 static ExecState_t g_exec = EXEC_IDLE;
+static uint32_t    g_grip_until_ms = 0;
 
 /* ---------------------------------------------------------------------------
  * AVISOS DE RESULTADO (U2)
@@ -376,6 +379,20 @@ void motion_decelerate_stop(void)
      * dejaria caer. Para liberar par hay un comando DISABLE aparte. */
 }
 
+/* Paro de EMERGENCIA: igual que el anterior pero con una rampa mucho mas
+ * corta (ESTOP_DECEL_MULTIPLIER). Se acepta el riesgo de perder algun paso: lo
+ * que importa es que el brazo se detenga ya. Tampoco suelta los motores. */
+static void motion_emergency_stop(void)
+{
+    FastAccelStepper *ax[2] = { g_a1, g_a2 };
+    for (int i = 0; i < 2; ++i) {
+        if (!ax[i]) continue;
+        ax[i]->setAcceleration((int32_t)AXIS_MAX_ACCEL * ESTOP_DECEL_MULTIPLIER);
+        ax[i]->applySpeedAcceleration();
+        ax[i]->stopMove();
+    }
+}
+
 /* ===========================================================================
  * TEST  -  MEDICION REAL DE PERDIDA DE PASOS
  * ===========================================================================
@@ -477,6 +494,13 @@ static void dispatch(const Setpoint_t *sp)
      * hecho. Cualquier otro movimiento espera a un CLEAR explicito. */
     g_cur        = *sp;
     g_cur_active = true;
+
+    /* Con el paro de emergencia activo no se ejecuta NADA, ni JOG ni pinza. */
+    if (sv_get_fault() == FAULT_EMERGENCY) {
+        report_line("ERR PARO_EMERGENCIA: libera el hongo y manda CLEAR");
+        sp_fail(ERR_PARO_EMERGENCIA);
+        return;
+    }
 
     if (sv_get_fault() != FAULT_NONE &&
         sp->type != MOTION_JOG && sp->type != MOTION_SETZERO && sp->type != MOTION_STOP) {
@@ -600,10 +624,22 @@ static void dispatch(const Setpoint_t *sp)
         g_cur_active = false;
         break;
 
-    case MOTION_GRIPPER:
-        report_line("ERR NOT_IMPLEMENTED (pinza: Parcial 3)");
-        sp_fail(ERR_NO_IMPLEMENTADO);
+    case MOTION_GRIPPER: {
+        /* aux = angulo; target_a = espera en ms (0 = GRIP_SETTLE_MS). El
+         * brazo no se mueve mientras tanto: los dos ejes siguen sostenidos. */
+        if (!gripper_angle_valid(sp->aux)) {
+            report_printf("ERR GRIP_RANGO %ld fuera de [%d, %d]\n",
+                          (long)sp->aux, GRIP_MIN_DEG, GRIP_MAX_DEG);
+            sp_fail(ERR_FUERA_DE_RANGO);
+            break;
+        }
+        const uint32_t wait = (sp->target_a > 0.5f) ? (uint32_t)sp->target_a : GRIP_SETTLE_MS;
+        gripper_write((uint8_t)sp->aux);
+        g_grip_until_ms = millis() + wait;
+        g_exec = EXEC_GRIP;
+        report_printf("OK GRIP %ld grados, espera %lu ms\n", (long)sp->aux, (unsigned long)wait);
         break;
+    }
 
     default:
         report_line("ERR UNKNOWN_MOTION_TYPE");
@@ -636,8 +672,11 @@ void TaskMotion(void *pv)
     Setpoint_t sp;
 
     for (;;) {
+        sv_estop_poll();                 /* hongo de paro: ver supervisor.cpp */
+
         if (sv_abort_requested()) {
-            motion_decelerate_stop();
+            if (sv_get_fault() == FAULT_EMERGENCY) motion_emergency_stop();
+            else                                   motion_decelerate_stop();
             sv_clear_abort();
             g_exec = EXEC_STOPPING;
         }
@@ -670,6 +709,14 @@ void TaskMotion(void *pv)
             line_tick();
             break;
 
+        case EXEC_GRIP:
+            if ((int32_t)(millis() - g_grip_until_ms) >= 0) {
+                g_exec = EXEC_IDLE;
+                sp_done();
+            }
+            hold_dither();              /* el brazo sigue quieto y sostenido */
+            break;
+
         case EXEC_STOPPING:
             if (!g_a1->isRunning() && !g_a2->isRunning()) {
                 g_exec = EXEC_IDLE;
@@ -685,6 +732,13 @@ void TaskMotion(void *pv)
                 if (f == FAULT_NONE) {
                     sv_set_state(STATE_STOPPED);
                     report_line("EVT STOPPED");
+                } else if (f == FAULT_EMERGENCY) {
+                    sv_set_state(STATE_FAULT);
+                    /* Tiempo desde que se presiono el hongo hasta brazo quieto:
+                     * es la cifra que pide la prueba de aceptacion (< 50 ms). */
+                    report_printf("EVT PARO_EMERGENCIA detenido en %lu ms. "
+                                  "Libera el hongo y manda CLEAR\n",
+                                  (unsigned long)sv_estop_elapsed_ms());
                 } else {
                     sv_set_state(STATE_FAULT);
                     report_printf("EVT FAULT %s (escribe CLEAR para continuar)\n",

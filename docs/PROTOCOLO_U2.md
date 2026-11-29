@@ -88,7 +88,7 @@ Tamaño total: `9 + N` bytes. Sin payload, 9 bytes.
 | `0x10` | `JOG` | 1 o 2 | `u32 pasos` (1–16 000); dirección en `FLAGS.DIR` | sí |
 | `0x11` | `MOVJ` | 0 | `i32 pasos_J1`, `i32 pasos_J2`, `u8 vel%` (absolutos) | sí |
 | `0x12` | `MOVL` | 0 | `i16 x`, `i16 y` en décimas de mm, `u8 vel%` | sí |
-| `0x13` | `GRIPPER` | 0 | `u8 ángulo`, `u16 espera_ms` | sí — **reservado U3** |
+| `0x13` | `GRIPPER` | 0 | `u8 ángulo`, `u16 espera_ms` (0 = 300 ms) | sí — **implementado en la U3** |
 | `0x20` | `STOP` | 0 | — | **no: fuera de banda** |
 | `0x21` | `ENABLE` | 0 | — | no |
 | `0x22` | `DISABLE` | 0 | — | no |
@@ -115,9 +115,10 @@ Tamaño total: `9 + N` bytes. Sin payload, 9 bytes.
   o `MOVL`. Es deliberado, como el reset tras un paro en un robot industrial.
 - **`SETZERO`** sustituye al homing con finales de carrera: "la pose en la que
   estás ahora vale estos pasos". Ver §9.
-- **`GRIPPER`** responde `NACK NO_IMPLEMENTADO` hasta la U3. Se define ya para
-  que la numeración no cambie. Lleva una espera porque un SG90 tarda unos
-  300 ms en cerrar: sin ella el robot subiría antes de sujetar la ficha.
+- **`GRIPPER`** (U3) mueve el servo y espera `espera_ms` antes del `DONE`,
+  porque un SG90 tarda unos 300 ms en cerrar: sin la espera el robot subiría
+  antes de sujetar la ficha. Va por la cola, en orden con los movimientos. Un
+  ángulo fuera de 0–180 responde `NACK FUERA_DE_RANGO`.
 
 ---
 
@@ -173,6 +174,7 @@ dice `FAILED`. **Ningún error es silencioso.**
 | `0x0E` | `RAMA_CODO` | `MOVL` desde la rama del codo contraria |
 | `0x0F` | `TRAYECTORIA` | La recta del `MOVL`, o la curva del `MOVJ`, sale del espacio de trabajo a medio camino (llega en `FAILED`, antes de moverse) |
 | `0x10` | `ABORTADO` | Un `STOP`, un fallo o el watchdog interrumpieron el movimiento (llega en `FAILED`) |
+| `0x11` | `PARO_EMERGENCIA` | U3: el hongo está presionado, o se soltó pero falta el `CLEAR`. Se rechaza todo movimiento, incluidos `JOG` y la pinza; `CLEAR` con el hongo presionado también |
 
 Para `CRC`, `TRAMA` y `TIMEOUT` el `SEQ` del `NACK` puede venir corrupto (es
 el que se leyó); la PC lo toma como orientativo.

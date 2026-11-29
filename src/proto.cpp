@@ -6,6 +6,7 @@
 #include "motion.h"
 #include "supervisor.h"
 #include "telemetry.h"
+#include "gripper.h"
 
 /* ---------------------------------------------------------------------------
  * Codigos de comando y de respuesta (docs/PROTOCOLO_U2.md, secciones 4 y 5).
@@ -123,6 +124,9 @@ static inline float steps_to_deg(int32_t s) { return kin_steps_to_deg(s); }
 /* Validacion comun a todo movimiento */
 static bool check_motion_ready(Reply_t *r, bool need_zero, bool allow_in_fault)
 {
+    /* El paro de emergencia va primero: con el hongo presionado se rechaza
+     * todo, incluso lo que normalmente se permite con un fallo (JOG, SETZERO). */
+    if (sv_get_fault() == FAULT_EMERGENCY)             { reply_nack(r, ERR_PARO_EMERGENCIA);  return false; }
     if (!sv_drivers_enabled())                         { reply_nack(r, ERR_DRIVERS_APAGADOS); return false; }
     if (need_zero && !sv_is_homed())                   { reply_nack(r, ERR_SIN_CERO);         return false; }
     if (!allow_in_fault && sv_get_fault() != FAULT_NONE) { reply_nack(r, ERR_FALLO_ACTIVO);   return false; }
@@ -289,9 +293,24 @@ static void handle_frame(const Frame_t *f, uint32_t now_ms)
         break;
     }
 
-    case CMD_GRIPPER:
-        reply_nack(&r, ERR_NO_IMPLEMENTADO);        /* llega en la U3 */
+    case CMD_GRIPPER: {
+        /* Payload: u8 angulo, u16 espera_ms (0 = GRIP_SETTLE_MS).
+         * La pinza no necesita referencia ni drivers (el servo tiene su
+         * propia alimentacion), pero si respeta el paro y los fallos. */
+        if (sv_get_fault() == FAULT_EMERGENCY) { reply_nack(&r, ERR_PARO_EMERGENCIA); break; }
+        if (sv_get_fault() != FAULT_NONE)      { reply_nack(&r, ERR_FALLO_ACTIVO);    break; }
+        const uint8_t  ang  = f->payload[0];
+        const uint16_t wait = rd_u16(&f->payload[1]);
+        if (!gripper_angle_valid(ang) || wait > GRIP_MAX_WAIT_MS) {
+            reply_nack(&r, ERR_FUERA_DE_RANGO);
+            break;
+        }
+        Setpoint_t sp = make_sp(MOTION_GRIPPER, f);
+        sp.aux      = ang;
+        sp.target_a = (float)wait;
+        enqueue(&sp, &r);
         break;
+    }
 
     case CMD_STOP:
         /* Fuera de banda, como en la U1: no se encola */
@@ -300,7 +319,9 @@ static void handle_frame(const Frame_t *f, uint32_t now_ms)
 
     case CMD_ENABLE:  sv_cmd_enable();  break;
     case CMD_DISABLE: sv_cmd_disable(); break;
-    case CMD_CLEAR:   sv_cmd_clear();   break;
+    case CMD_CLEAR:
+        if (!sv_cmd_clear()) reply_nack(&r, ERR_PARO_EMERGENCIA);   /* hongo aun presionado */
+        break;
 
     case CMD_SETZERO: {
         if (!check_motion_ready(&r, false, true)) break;

@@ -7,11 +7,11 @@ import cinematica as K
 class TestCinematica(unittest.TestCase):
 
     def test_pose_de_referencia(self):
-        # SETZERO: brazo horizontal, antebrazo colgando -> (200, -150) mm
+        # SETZERO: brazo horizontal, antebrazo colgando -> (L1, -L2) mm
         x, y = K.directa(0, -90)
-        self.assertAlmostEqual(x, 200, places=6)
-        self.assertAlmostEqual(y, -150, places=6)
-        q1, q2 = K.inversa(200, -150)
+        self.assertAlmostEqual(x, K.L1_MM, places=6)
+        self.assertAlmostEqual(y, -K.L2_MM, places=6)
+        q1, q2 = K.inversa(K.L1_MM, -K.L2_MM)
         self.assertAlmostEqual(q1, 0, places=6)
         self.assertAlmostEqual(q2, -90, places=6)
 
@@ -31,9 +31,15 @@ class TestCinematica(unittest.TestCase):
         self.assertLess(K.inversa(250, 100, codo_arriba=True)[1], 0)
         self.assertGreater(K.inversa(250, 100, codo_arriba=False)[1], 0)
 
+    def test_marcos_base_y_hombro(self):
+        # La columna 1 a la altura de soltar (marco de la base) -> marco del hombro
+        x, y = K.base_a_hombro(-14, 199)
+        self.assertEqual((x, y), (-14, 199 - K.H_HOMBRO_MM))
+        self.assertEqual(K.hombro_a_base(x, y), (-14, 199))
+
     def test_fuera_de_alcance(self):
         with self.assertRaises(ValueError):
-            K.inversa(400, 0)
+            K.inversa(K.L1_MM + K.L2_MM + 10, 0)
         with self.assertRaises(ValueError):
             K.inversa(10, 0)
 

@@ -81,6 +81,26 @@ universitario de Control de Robots, con tres parciales evaluados.
   acababa el latido y el watchdog frenaba los movimientos largos). Tras un
   ABORTADO, el registro dice el motivo.
 
+## U3 (29 nov 2026): pinza, paro y medidas nuevas
+
+- Medidas del robot montado: L1 = 220, L2 = 190 mm (al centro de la ficha),
+  H = 402 mm (mesa a eje del hombro), pared en X = -35 mm. Limites nuevos:
+  r <= 400, Y >= -380 (22 mm sobre la mesa), punta y codo con X >= -30.
+- El firmware sigue en el marco del HOMBRO. La PC (u3) usa el marco de la
+  BASE y convierte con `y_hombro = y_base - 402` (`cinematica.base_a_hombro`).
+- Pinza: SG90 en GPIO 13 (330 ohm en serie), alimentado por LM2596 a 5.0 V
+  con 100 uF junto al servo. `GRIPPER 0x13` (u8 angulo, u16 espera) por la
+  cola; consola `GRIP`, `OPEN`, `CLOSE`. Angulos en `GRIP_*_DEG`.
+- Paro: hongo NC en GPIO 18 con pull-up INTERNO (no habia 10k ni 100 nF);
+  confirmacion por 3 lecturas contra ruido. Frena con 8x la aceleracion sin
+  soltar los motores, rechaza todo con `ERR_PARO_EMERGENCIA` (0x11) y solo
+  sale con el hongo liberado + CLEAR. Fallo `FAULT_EMERGENCY` (9).
+- ELBOW_UP ya es la solucion de "codo lejos de la pared" para todo punto
+  bajo el hombro (test `test_codo_lejos_de_la_pared`).
+- Sin finales de carrera: se sigue con SETZERO (pose q1 = 0, q2 = -90).
+- Sin simulador ni PlatformIO en la nube: el firmware se verifica con stubs
+  (`-Wall -Wextra -Werror`, core 2.x y 3.x) y los tests nativos.
+
 ## Pendientes para la U3
 
 - **La polea del codo patina en ciertas posiciones** (reportado el 30 oct).

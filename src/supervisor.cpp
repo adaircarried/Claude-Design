@@ -60,8 +60,14 @@ void sv_cmd_disable(void)
     g_state = STATE_DISABLED;
 }
 
-void sv_cmd_clear(void)
+bool sv_cmd_clear(void)
 {
+    /* Con el hongo todavia presionado, CLEAR no hace nada: para salir del paro
+     * de emergencia hacen falta las DOS cosas, liberar el hongo Y un CLEAR.
+     * Asi nadie reanuda el robot por accidente desde la PC mientras otra
+     * persona sigue con la mano en el paro. */
+    if (sv_estop_pressed()) return false;
+
     /* No se toca la bandera de aborto: si un STOP acaba de llegar y TaskMotion
      * aun no lo ha atendido, un CLEAR inmediato lo cancelaria. TaskMotion la
      * limpia sola al atenderla. Tampoco se pisa el estado si el robot se esta
@@ -69,6 +75,61 @@ void sv_cmd_clear(void)
     g_fault = FAULT_NONE;
     if (g_state == STATE_FAULT || g_state == STATE_STOPPED)
         g_state = g_homed ? STATE_IDLE : STATE_UNHOMED;
+    return true;
+}
+
+/* ===========================================================================
+ * PARO DE EMERGENCIA (U3)
+ * ===========================================================================
+ * Dos caminos, a proposito:
+ *   - una INTERRUPCION en el flanco de subida del pin, que solo anota el
+ *     instante (micros). En una ISR no se puede vaciar una cola ni tocar los
+ *     motores con seguridad, asi que no hace nada mas.
+ *   - TaskMotion llama a sv_estop_poll() en cada tick (5 ms): confirma el
+ *     nivel con varias lecturas y dispara el paro. La latencia total es de
+ *     5 ms como mucho, mas la rampa de frenado.
+ * La ISR sirve ademas para MEDIR: el reporte del paro dice cuantos ms pasaron
+ * desde que se presiono el hongo hasta que el brazo quedo quieto.
+ * -------------------------------------------------------------------------*/
+static volatile uint32_t g_estop_t0_us  = 0;
+static volatile bool     g_estop_edge   = false;
+
+static void IRAM_ATTR estop_isr(void)
+{
+    if (!g_estop_edge) { g_estop_t0_us = micros(); g_estop_edge = true; }
+}
+
+bool sv_estop_pressed(void)
+{
+#if ESTOP_ENABLE
+    for (int i = 0; i < ESTOP_CONFIRM_READS; ++i) {
+        if (digitalRead(PIN_ESTOP) != ESTOP_ACTIVE_LEVEL) return false;
+        if (i + 1 < ESTOP_CONFIRM_READS) delayMicroseconds(ESTOP_CONFIRM_US);
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
+void sv_estop_poll(void)
+{
+#if ESTOP_ENABLE
+    /* Lectura rapida primero: en operacion normal el pin esta en BAJO y no se
+     * gasta nada mas. */
+    if (digitalRead(PIN_ESTOP) != ESTOP_ACTIVE_LEVEL) { g_estop_edge = false; return; }
+    if (g_fault == FAULT_EMERGENCY) return;          /* ya atendido */
+    if (!sv_estop_pressed()) return;                 /* fue un pico de ruido */
+
+    if (!g_estop_edge) { g_estop_t0_us = micros(); g_estop_edge = true; }
+    sv_request_abort(FAULT_EMERGENCY);
+    report_line("EVT PARO_EMERGENCIA: hongo presionado. Liberalo (girandolo) y manda CLEAR");
+#endif
+}
+
+uint32_t sv_estop_elapsed_ms(void)
+{
+    return g_estop_edge ? (micros() - g_estop_t0_us) / 1000UL : 0;
 }
 
 /* ---------------------------------------------------------------------------
@@ -98,6 +159,13 @@ void supervisor_init(void)
 
     pinMode(PIN_LIMIT_A1, INPUT_PULLUP);
     pinMode(PIN_LIMIT_A2, INPUT_PULLUP);
+
+#if ESTOP_ENABLE
+    /* Pull-up interno: no hay resistencia externa. El hongo NC une el pin a
+     * GND mientras esta suelto. */
+    pinMode(PIN_ESTOP, INPUT_PULLUP);
+    attachInterrupt(digitalPinToInterrupt(PIN_ESTOP), estop_isr, RISING);
+#endif
 
     g_state = STATE_BOOT;
     g_fault = FAULT_NONE;

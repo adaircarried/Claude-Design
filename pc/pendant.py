@@ -208,10 +208,31 @@ class Pendant:
                    ).grid(row=2, column=0, columnspan=6, sticky="ew", pady=(4, 0))
         ttk.Label(fc, foreground="gray",
                   text=f"Alcance: radio {K.R_MIN_EFECTIVO_MM:.0f}–{K.R_MAX_MM:.0f} mm, "
-                       f"Y ≥ {K.Y_MIN_MM:.0f} mm").grid(row=3, column=0, columnspan=6, sticky="w")
+                       f"Y ≥ {K.Y_MIN_MM:.0f} mm, X ≥ {K.X_MIN_MM:.0f} mm (pared)").grid(row=3, column=0, columnspan=6, sticky="w")
         return f
 
     def _col_puntos(self, f):
+        # --- Pinza (U3) ---------------------------------------------------
+        fg = ttk.LabelFrame(f, text="Pinza (servo SG90)", padding=6)
+        fg.pack(fill="x", pady=(0, 6))
+        self.pinza_abierta = tk.IntVar(value=60)
+        self.pinza_cerrada = tk.IntVar(value=15)
+        self.pinza_libre = tk.IntVar(value=90)
+        for fila, (texto, var, accion) in enumerate((
+                ("Abierta", self.pinza_abierta, "Abrir"),
+                ("Cerrada", self.pinza_cerrada, "Cerrar"),
+                ("Ángulo", self.pinza_libre, "Mover"))):
+            ttk.Label(fg, text=texto, width=8).grid(row=fila, column=0, sticky="w")
+            ttk.Spinbox(fg, from_=0, to=180, increment=5, textvariable=var, width=5
+                        ).grid(row=fila, column=1, padx=2, pady=2)
+            ttk.Label(fg, text="°").grid(row=fila, column=2, sticky="w")
+            ttk.Button(fg, text=accion, width=8, command=lambda v=var, a=accion: self.mover_pinza(v, a)
+                       ).grid(row=fila, column=3, padx=2, pady=2)
+        ttk.Label(fg, foreground="gray", wraplength=260,
+                  text="Ajusta Cerrada hasta que la ficha quede firme sin que el servo "
+                       "zumbe fuerte. Copia los dos valores a u3/config.json."
+                  ).grid(row=3, column=0, columnspan=4, sticky="w")
+
         fp = ttk.LabelFrame(f, text="Puntos enseñados", padding=6)
         fp.pack(fill="both", expand=True)
         self.lst_puntos = tk.Listbox(fp, height=7, font=("Consolas", 9), exportselection=False)
@@ -292,7 +313,16 @@ class Pendant:
                 self.log(f"✗ {nombre}: {type(e).__name__}: {e}", "err")
         threading.Thread(target=tarea, daemon=True).start()
 
+    def mover_pinza(self, var, accion):
+        try:
+            ang = int(var.get())                 # se lee aqui, en el hilo de Tk
+        except (tk.TclError, ValueError):
+            self.log("✗ Pinza: escribe un ángulo entero de 0 a 180", "err")
+            return
+        self._en_hilo(f"Pinza: {accion} ({ang}°)", lambda: self.robot.grip(ang))
+
     MOTIVOS = {
+        "PARO_EMERGENCIA": "se presionó el hongo: libéralo (girándolo) y pulsa CLEAR",
         "ENLACE_PERDIDO": "el watchdog no recibió latido en el plazo: la PC dejó de mandar STATUS",
         "PARO_USUARIO": "se pulsó STOP (Esc); pulsa CLEAR para seguir",
         "FUERA_DE_ESPACIO": "la trayectoria pasó fuera del espacio de trabajo",
@@ -302,6 +332,9 @@ class Pendant:
     def _explicar_fallo(self, codigo: int):
         """Tras un ABORTADO o un FALLO_ACTIVO, pregunta al robot por que y lo
         deja escrito: la proxima vez no hay que adivinar la causa."""
+        if codigo == P.Err.PARO_EMERGENCIA:
+            self.log("   motivo: paro de emergencia. Libera el hongo (girándolo) y pulsa CLEAR", "err")
+            return
         if codigo not in (P.Err.ABORTADO, P.Err.FALLO_ACTIVO) or not self.robot:
             return
         try:

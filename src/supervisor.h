@@ -71,4 +71,13 @@ bool sv_drivers_enabled(void);
  * venga. Llamarlas solo desde TaskComms. */
 void sv_cmd_enable(void);
 void sv_cmd_disable(void);   /* frena, espera 300 ms y libera: BLOQUEA */
-void sv_cmd_clear(void);
+bool sv_cmd_clear(void);     /* false si el hongo sigue presionado */
+
+/* --- Paro de emergencia (U3) --------------------------------------------
+ * Hongo NC en PIN_ESTOP. sv_estop_poll() lo llama TaskMotion cada tick: si el
+ * hongo esta presionado (confirmado con varias lecturas), dispara
+ * sv_request_abort(FAULT_EMERGENCY). Mientras ese fallo exista se rechaza
+ * TODO movimiento, incluidos JOG y la pinza, con ERR_PARO_EMERGENCIA. */
+void     sv_estop_poll(void);
+bool     sv_estop_pressed(void);
+uint32_t sv_estop_elapsed_ms(void);   /* ms desde que se presiono */

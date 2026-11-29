@@ -240,6 +240,34 @@ class Robot:
         return self.pedir(P.Cmd.MOVL, flags=P.FLAG_NOTIFY if avisar else 0,
                           payload=P.pl_movl(x_mm, y_mm, vel)).seq
 
+    def pinza(self, grados: int, espera_ms: int = 0, avisar: bool = False) -> int:
+        """Mueve el servo de la pinza. Va por la cola del robot como cualquier
+        movimiento: si se manda detras de un MOVL, espera a que este termine."""
+        return self.pedir(P.Cmd.GRIPPER, flags=P.FLAG_NOTIFY if avisar else 0,
+                          payload=P.pl_pinza(int(grados), int(espera_ms))).seq
+
+    # --- Funciones bloqueantes de la U3: regresan cuando el robot termina -----
+    def grip(self, grados: int, espera_ms: int = 0, timeout: float = 5.0) -> None:
+        """Mueve la pinza y espera el DONE (ErrorRobot si la rechaza)."""
+        self.esperar_fin(self.pinza(grados, espera_ms, avisar=True), timeout)
+
+    def ir_xy(self, x_mm: float, y_mm: float, vel: int = 30, lineal: bool = True,
+              timeout: float = 30.0) -> None:
+        """Lleva la ficha a (X, Y), en el marco del HOMBRO, y espera el DONE.
+        lineal=True -> MOVL (recta); False -> MOVJ con la cinematica de la PC."""
+        if lineal:
+            seq = self.movl(x_mm, y_mm, vel=vel, avisar=True)
+        else:
+            from cinematica import inversa
+            q1, q2 = inversa(x_mm, y_mm)
+            seq = self.movj(q1, q2, vel=vel, avisar=True)
+        self.esperar_fin(seq, timeout)
+
+    def reset(self) -> None:
+        """Sale de un fallo (CLEAR). Tras el paro de emergencia solo funciona
+        con el hongo ya liberado; si no, ErrorRobot(PARO_EMERGENCIA)."""
+        self.limpiar()
+
     def esperar_fin(self, seq: int, timeout: float = 30.0, latido: bool = True) -> None:
         """Espera el DONE de una orden enviada con avisar=True.
 

@@ -31,7 +31,10 @@
 #define PIN_ENABLE          27      /* ENA compartido, ACTIVO EN BAJO      */
 #define PIN_LIMIT_A1        16      /* Final de carrera eje 1 (pull-up)    */
 #define PIN_LIMIT_A2        17      /* Final de carrera eje 2 (pull-up)    */
-#define PIN_GRIPPER_SERVO   13      /* SG90 de la pinza - RESERVADO P3     */
+#define PIN_GRIPPER_SERVO   13      /* SG90 de la pinza (U3), via 330 ohm   */
+#define PIN_ESTOP           18      /* Hongo de paro, contacto NC a GND (U3).
+                                       Los candidatos 27/32/33 ya estaban
+                                       ocupados por ENA y el codo.          */
 
 /* Finales de carrera NORMALMENTE CERRADOS (NC), cableados GPIO -- GND con
  * pull-up interno activo:
@@ -85,21 +88,37 @@
 /* ===========================================================================
  * 3. GEOMETRIA
  * ===========================================================================*/
-#define LINK_L1_MM              200.0f  /* eje hombro -> eje codo     */
-#define LINK_L2_MM              150.0f  /* eje codo   -> punta efector */
+/* Medidas del robot montado para la U3 (29 nov 2026, con regla):
+ *   L1 = eje del hombro -> eje del codo
+ *   L2 = eje del codo   -> CENTRO DE LA FICHA sujeta en la pinza
+ * Antes eran 200 y 150 mm (brazo de la U2, sin pinza). */
+#define LINK_L1_MM              220.0f
+#define LINK_L2_MM              190.0f
+
+/* Marco de referencia del firmware: origen en el EJE DEL HOMBRO, +X alejandose
+ * de la pared, +Y hacia arriba. El programa de la PC usa el marco de la BASE
+ * (origen en la mesa, justo debajo del hombro) y convierte con
+ *      y_hombro = y_base - SHOULDER_HEIGHT_MM      (x es la misma)
+ * La constante vive aqui solo como referencia: el firmware no la usa. */
+#define SHOULDER_HEIGHT_MM      402.0f  /* H: mesa -> eje del hombro, medido */
 
 /* Espacio de trabajo util: anillo entre R_MIN y R_MAX.
- * El limite teorico es [|l1-l2|, l1+l2] = [50, 350] mm, pero se recorta con
- * margen: en r = 350 el brazo esta completamente estirado y la cinematica
+ * El limite teorico es [|l1-l2|, l1+l2] = [30, 410] mm, pero se recorta con
+ * margen: en r = 410 el brazo esta completamente estirado y la cinematica
  * inversa es singular (acos de un argumento que roza 1.0, cond. numerica
- * pesima y velocidades articulares que se disparan). En r = 50 pasa lo mismo
- * con el codo totalmente plegado. */
+ * pesima y velocidades articulares que se disparan). En el otro extremo
+ * manda el limite de q2 (ver kin_effective_r_min). */
 #define WS_R_MIN_MM             60.0f
-#define WS_R_MAX_MM             340.0f
+#define WS_R_MAX_MM             400.0f
 
-/* El brazo opera en plano VERTICAL. Este limite evita que el efector baje
- * mas alla de la mesa. AJUSTA ESTE VALOR AL MONTAR EL ROBOT. */
-#define WS_Y_MIN_MM             (-250.0f)
+/* Piso: el centro de la ficha no baja de 22 mm sobre la mesa
+ * (y_base = 402 - 380 = 22 mm; la ficha mide 24 mm de diametro). */
+#define WS_Y_MIN_MM             (-380.0f)
+
+/* Pared: el brazo esta montado en una pared que queda en X = -35 mm. Ni la
+ * punta ni el codo pueden pasar de X = -30 mm (5 mm de holgura). */
+#define WALL_X_MM               (-35.0f)
+#define WS_X_MIN_MM             (-30.0f)
 
 /* Margen del SUPERVISOR al vigilar la posicion actual (no el de las ordenes:
  * una orden fuera de limites se sigue rechazando sin margen).
@@ -190,7 +209,7 @@
  * Brazo horizontal (q1 = 0) y antebrazo colgando en vertical (q2 = -90):
  *   - se alinea facil: el brazo con un nivel o una escuadra, y el antebrazo
  *     cae solo a la vertical por gravedad
- *   - el efector queda en (200, -150) mm, dentro del espacio de trabajo y
+ *   - el efector queda en (L1, -L2) = (220, -190) mm, dentro del espacio y
  *     lejos de los limites articulares
  *   - es la rama de codo ARRIBA (q2 < 0), asi que un MOVL funciona justo
  *     despues del SETZERO, sin MOVJ previo
@@ -244,6 +263,55 @@
  * -------------------------------------------------------------------------*/
 #define HOLD_DITHER_ENABLE      1
 #define HOLD_DITHER_MS          50
+
+/* ===========================================================================
+ * 6c. PINZA (U3)          <<< AJUSTAR GRIP_OPEN_DEG Y GRIP_CLOSED_DEG >>>
+ * ===========================================================================
+ * Servo SG90 en PIN_GRIPPER_SERVO, alimentado por el LM2596 a 5.0 V (nunca
+ * desde el ESP32). PWM de 50 Hz generado por el periferico LEDC, que es
+ * independiente del que usa FastAccelStepper para los pasos.
+ *
+ * Los angulos de abierto y cerrado se encuentran a mano con la consola:
+ * GRIP 90, GRIP 60, GRIP 40... hasta que la ficha quede sujeta sin forzar el
+ * servo (si el servo zumbea fuerte con la ficha sujeta, esta cerrando de mas).
+ * -------------------------------------------------------------------------*/
+#define SERVO_PWM_HZ            50
+#define SERVO_PWM_BITS          14      /* 20 ms / 16384 = 1.2 us por cuenta */
+#define SERVO_LEDC_CHANNEL      6       /* solo lo usa el core Arduino 2.x    */
+#define SERVO_PULSE_MIN_US      500     /* 0 grados                           */
+#define SERVO_PULSE_MAX_US      2400    /* 180 grados                         */
+
+#define GRIP_MIN_DEG            0       /* rango que acepta el comando GRIP:  */
+#define GRIP_MAX_DEG            180     /* fuera de el -> FUERA_DE_RANGO      */
+#define GRIP_OPEN_DEG           60      /* [AJUSTAR] comando OPEN             */
+#define GRIP_CLOSED_DEG         15      /* [AJUSTAR] comando CLOSE            */
+#define GRIP_SETTLE_MS          300     /* el SG90 gira 60 grados en ~0.1 s:
+                                           300 ms bastan para abrir o cerrar */
+#define GRIP_MAX_WAIT_MS        3000    /* espera maxima que acepta el comando */
+#define GRIP_OPEN_AT_BOOT       1       /* al arrancar, la pinza se abre      */
+
+/* ===========================================================================
+ * 6d. PARO DE EMERGENCIA (U3)
+ * ===========================================================================
+ * Hongo con enclavamiento, contacto NC entre PIN_ESTOP y GND, con el pull-up
+ * INTERNO del ESP32 (no hay resistencia externa).
+ *      hongo suelto     -> contacto cerrado -> pin en BAJO -> normal
+ *      hongo presionado -> contacto abierto -> pin en ALTO -> PARO
+ *      cable roto       -> pin en ALTO      -> PARO (falla del lado seguro)
+ *
+ * Sin capacitor de filtro, el ruido de los motores puede dar picos cortos en
+ * el cable. Por eso un paro se CONFIRMA leyendo el pin varias veces: un pico
+ * de microsegundos no dura las ESTOP_CONFIRM_READS lecturas.
+ *
+ * El paro frena SIN soltar los motores (el brazo es vertical y caeria) y con
+ * una rampa mucho mas corta que la de STOP: a 1600 Hz y 32000 pasos/s^2 el
+ * frenado dura 50 ms; a velocidad media, 25 ms.
+ * -------------------------------------------------------------------------*/
+#define ESTOP_ENABLE            1       /* 0 = ignorar el hongo (sin cablear) */
+#define ESTOP_ACTIVE_LEVEL      HIGH
+#define ESTOP_CONFIRM_READS     3
+#define ESTOP_CONFIRM_US        100     /* entre lecturas: 3 x 100 us         */
+#define ESTOP_DECEL_MULTIPLIER  8       /* x AXIS_MAX_ACCEL = 32000 pasos/s^2 */
 
 /* ===========================================================================
  * 7. TAREAS DE FREERTOS

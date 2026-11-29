@@ -31,6 +31,7 @@
  * ---------------------------------------------------------------------------*/
 
 #include <Arduino.h>
+#include "gripper.h"
 #include "config.h"
 #include "types.h"
 #include "motion.h"
@@ -105,6 +106,7 @@ void setup(void)
     proto_init();
 
     motion_init();
+    gripper_init();             /* abre la pinza (GRIP_OPEN_AT_BOOT)        */
 
     uint16_t      saved_speed;
     ElbowConfig_t saved_elbow;

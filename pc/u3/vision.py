@@ -1,0 +1,212 @@
+"""Visión para el robot de Conecta 4.
+
+Idea central: el tablero está DENTRO del plano del brazo. Por eso una sola
+homografía relaciona exactamente los pixeles de la cámara con las
+coordenadas X, Y del robot (marco de la base, en mm).
+
+    p_imagen ~ H · p_robot        (coordenadas homogéneas)
+
+Calibración cámara a robot:
+  1. Se pega un marcador ArUco (DICT_4X4_50, id 0) en la pinza, mirando a la cámara.
+  2. El robot visita N puntos conocidos de su plano (mínimo 4, recomendado 9).
+  3. En cada punto se detecta el centro del marcador en la imagen.
+  4. cv2.findHomography(puntos_robot, puntos_imagen) da H.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+
+import cv2
+import numpy as np
+
+VACIO, HUMANO, ROBOT = 0, 1, 2
+FILAS, COLUMNAS = 6, 7
+
+
+# ----------------------------------------------------------------- ArUco
+def _detector():
+    dic = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    return cv2.aruco.ArucoDetector(dic, cv2.aruco.DetectorParameters())
+
+
+_DET = None
+
+
+def detectar_marcador(frame, marker_id=0):
+    """Centro (u, v) en pixeles del marcador pedido, o None."""
+    global _DET
+    if _DET is None:
+        _DET = _detector()
+    gris = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+    esquinas, ids, _ = _DET.detectMarkers(gris)
+    if ids is None:
+        return None
+    for e, i in zip(esquinas, ids.flatten()):
+        if int(i) == marker_id:
+            return tuple(e.reshape(4, 2).mean(axis=0))
+    return None
+
+
+# ----------------------------------------------------------- Calibración
+@dataclass
+class Calibracion:
+    H: np.ndarray                      # robot (mm) -> imagen (px)
+    error_px: float = 0.0
+
+    @classmethod
+    def desde_pares(cls, puntos_robot_mm, puntos_imagen_px):
+        r = np.asarray(puntos_robot_mm, dtype=np.float64)
+        p = np.asarray(puntos_imagen_px, dtype=np.float64)
+        if len(r) < 4:
+            raise ValueError("Se necesitan al menos 4 pares")
+        H, _ = cv2.findHomography(r, p, cv2.RANSAC if len(r) > 4 else 0, 3.0)
+        cal = cls(H)
+        cal.error_px = float(np.mean(np.linalg.norm(cal.robot_a_imagen(r) - p, axis=1)))
+        return cal
+
+    def robot_a_imagen(self, xy_mm):
+        pts = np.asarray(xy_mm, dtype=np.float64).reshape(-1, 1, 2)
+        return cv2.perspectiveTransform(pts, self.H).reshape(-1, 2)
+
+    def imagen_a_robot(self, uv_px):
+        pts = np.asarray(uv_px, dtype=np.float64).reshape(-1, 1, 2)
+        return cv2.perspectiveTransform(pts, np.linalg.inv(self.H)).reshape(-1, 2)
+
+    def guardar(self, ruta):
+        with open(ruta, "w") as f:
+            json.dump({"H": self.H.tolist(), "error_px": self.error_px}, f, indent=2)
+
+    @classmethod
+    def cargar(cls, ruta):
+        with open(ruta) as f:
+            d = json.load(f)
+        return cls(np.array(d["H"]), d.get("error_px", 0.0))
+
+
+# ------------------------------------------------------ Geometría tablero
+@dataclass
+class GeometriaTablero:
+    """Centros de celda en el marco de la base del robot, en mm."""
+    x_col1: float          # centro de la columna 1
+    y_fila1: float         # centro de la fila de abajo
+    paso_col: float = 28.0
+    paso_fila: float = 24.0
+    # Se muestrea un ANILLO, no un círculo: entre el agujero trasero (Ø10)
+    # y la ventana frontal (Ø18). En una celda vacía el anillo ve la cara
+    # interior gris de la placa trasera, nunca lo que hay detrás del tablero.
+    r_int: float = 6.5             # mm; mayor que el radio del agujero trasero (5)
+    r_ext: float = 8.5             # mm; menor que el radio de la ventana frontal (9)
+
+    def centros(self):
+        c = np.zeros((FILAS, COLUMNAS, 2))
+        for f in range(FILAS):
+            for k in range(COLUMNAS):
+                c[f, k] = (self.x_col1 + k * self.paso_col, self.y_fila1 + f * self.paso_fila)
+        return c
+
+
+# ------------------------------------------------------ Lectura de color
+@dataclass
+class Colores:
+    """Rangos HSV de OpenCV (H de 0 a 179). Ajustar con calibrar_colores()."""
+    sat_min: int = 90
+    val_min: int = 70
+    rojo: tuple = ((0, 10), (170, 180))   # matiz circular: 180 = 0
+    amarillo: tuple = ((18, 38),)
+    humano: str = "amarillo"
+    robot: str = "rojo"
+
+    def clasificar(self, hsv_medio):
+        h, s, v = hsv_medio
+        if s < self.sat_min or v < self.val_min:
+            return VACIO
+        for nombre in ("rojo", "amarillo"):
+            if any(a <= h <= b for a, b in getattr(self, nombre)):
+                return HUMANO if nombre == self.humano else ROBOT
+        return VACIO
+
+
+def _hsv_medio(hsv, u, v, r, r_int=0.0):
+    m = np.zeros(hsv.shape[:2], np.uint8)
+    cv2.circle(m, (int(round(u)), int(round(v))), max(2, int(round(r))), 255, -1)
+    if r_int > 0:
+        cv2.circle(m, (int(round(u)), int(round(v))), int(round(r_int)), 0, -1)
+    h = hsv[..., 0][m > 0].astype(np.float64)
+    # matiz circular: el rojo vive en 0 y en 179
+    ang = h * (2 * np.pi / 180.0)
+    hm = (np.degrees(np.arctan2(np.sin(ang).mean(), np.cos(ang).mean())) % 360) / 2.0
+    return hm, hsv[..., 1][m > 0].mean(), hsv[..., 2][m > 0].mean()
+
+
+def leer_tablero(frame, cal: Calibracion, geo: GeometriaTablero, col: Colores):
+    """Matriz 6 x 7 (fila 0 abajo) con 0, 1 (humano) o 2 (robot)."""
+    return [[leer_celda(frame, cal, geo, col, f, k) for k in range(COLUMNAS)] for f in range(FILAS)]
+
+
+def leer_celda(frame, cal, geo, col, f, k, _cache={}):
+    hsv = _cache.get(id(frame))
+    if hsv is None:
+        _cache.clear()
+        hsv = _cache[id(frame)] = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    c = geo.centros()[f, k]
+    u, v = cal.robot_a_imagen([c])[0]
+    esc = np.linalg.norm(cal.robot_a_imagen([c + [1.0, 0]])[0] - (u, v))   # px por mm
+    return col.clasificar(_hsv_medio(hsv, u, v, geo.r_ext * esc, geo.r_int * esc))
+
+
+def leer_jugada(frame, actual, cal, geo, col):
+    """Lectura con reglas del juego: solo puede cambiar la celda libre más baja
+    de cada columna. Las demás conservan su valor conocido, así que nada de lo
+    que se vea a través de celdas superiores vacías puede inventar fichas."""
+    t = [fila[:] for fila in actual]
+    for k in range(COLUMNAS):
+        f = next((ff for ff in range(FILAS) if actual[ff][k] == VACIO), None)
+        if f is not None:
+            t[f][k] = leer_celda(frame, cal, geo, col, f, k)
+    return t
+
+
+def calibrar_colores(frame, cal, geo):
+    """Imprime el HSV medio de cada celda para ajustar los rangos."""
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    centros = geo.centros()
+    for f in reversed(range(FILAS)):
+        fila = []
+        for k in range(COLUMNAS):
+            u, v = cal.robot_a_imagen([centros[f, k]])[0]
+            h, s, vv = _hsv_medio(hsv, u, v, 6)
+            fila.append(f"{h:5.0f}/{s:3.0f}/{vv:3.0f}")
+        print("  ".join(fila))
+
+
+def dibujar_lectura(frame, t, cal, geo):
+    """Copia del cuadro con la lectura superpuesta, para la demostración."""
+    out = frame.copy()
+    centros = geo.centros()
+    color = {VACIO: (200, 200, 200), HUMANO: (0, 220, 255), ROBOT: (0, 0, 255)}
+    for f in range(FILAS):
+        for k in range(COLUMNAS):
+            u, v = cal.robot_a_imagen([centros[f, k]])[0]
+            cv2.circle(out, (int(u), int(v)), 6, color[t[f][k]], -1)
+            cv2.circle(out, (int(u), int(v)), 7, (0, 0, 0), 1)
+    return out
+
+
+# ------------------------------------------------- Lectura estable
+@dataclass
+class LectorEstable:
+    """Acepta una lectura solo si se repite en n cuadros seguidos.
+
+    Evita leer una ficha a medio caer o una mano frente al tablero.
+    """
+    n: int = 8
+    _ultima: list = field(default=None, repr=False)
+    _cuenta: int = 0
+
+    def alimentar(self, t):
+        if t == self._ultima:
+            self._cuenta += 1
+        else:
+            self._ultima, self._cuenta = t, 1
+        return t if self._cuenta >= self.n else None

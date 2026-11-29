@@ -1,0 +1,109 @@
+{
+  "_nota": "Coordenadas en mm, marco de la base (origen bajo el hombro, X alejándose de la pared, Y hacia arriba). Los valores son ENSEÑADOS con jog; estos son iniciales.",
+  "puerto_serial": "COM7",
+  "camara": 0,
+  "profundidad_minimax": 6,
+  "empieza": "humano",
+  "colores": {
+    "humano": "amarillo",
+    "robot": "rojo"
+  },
+  "tablero": {
+    "x_col1": -14.0,
+    "y_fila1": 30.0,
+    "paso_col": 28.0,
+    "paso_fila": 24.0
+  },
+  "pinza": {
+    "abierta_grados": 60,
+    "cerrada_grados": 15
+  },
+  "home": [
+    120.0,
+    250.0
+  ],
+  "dispensador": {
+    "aproximacion": [
+      200.0,
+      230.0
+    ],
+    "toma": [
+      200.0,
+      199.0
+    ]
+  },
+  "columnas_soltar": [
+    [
+      -14,
+      199
+    ],
+    [
+      14,
+      199
+    ],
+    [
+      42,
+      199
+    ],
+    [
+      70,
+      199
+    ],
+    [
+      98,
+      199
+    ],
+    [
+      126,
+      199
+    ],
+    [
+      154,
+      199
+    ]
+  ],
+  "altura_aproximacion": 30.0,
+  "puntos_calibracion": [
+    [
+      -20,
+      60
+    ],
+    [
+      80,
+      60
+    ],
+    [
+      180,
+      60
+    ],
+    [
+      -20,
+      140
+    ],
+    [
+      80,
+      140
+    ],
+    [
+      180,
+      140
+    ],
+    [
+      -20,
+      220
+    ],
+    [
+      80,
+      220
+    ],
+    [
+      180,
+      220
+    ]
+  ],
+  "camara_ajustes": {
+    "_nota": "C270 en Windows con DirectShow. Ajustar exposicion (negativa = mas oscura) hasta ver fichas sin saturar.",
+    "exposicion": -6,
+    "balance_blancos_K": 4500
+  }
+}

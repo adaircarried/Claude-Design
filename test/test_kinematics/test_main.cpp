@@ -23,9 +23,9 @@ void tearDown(void) {}
 /* --- Cinematica directa contra poses calculadas a mano ------------------ */
 static void test_fk_brazo_estirado(void)
 {
-    /* q1=0, q2=0 -> totalmente extendido sobre +X: x = l1+l2 = 350 */
+    /* q1=0, q2=0 -> totalmente extendido sobre +X: x = l1+l2 */
     Point_t p = kin_forward(0.0f, 0.0f);
-    TEST_ASSERT_FLOAT_WITHIN(TOL, 350.0f, p.x);
+    TEST_ASSERT_FLOAT_WITHIN(TOL, LINK_L1_MM + LINK_L2_MM, p.x);
     TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f,   p.y);
 }
 
@@ -34,23 +34,23 @@ static void test_fk_hombro_vertical(void)
     /* q1=90, q2=0 -> recto hacia arriba */
     Point_t p = kin_forward(90.0f, 0.0f);
     TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f,   p.x);
-    TEST_ASSERT_FLOAT_WITHIN(TOL, 350.0f, p.y);
+    TEST_ASSERT_FLOAT_WITHIN(TOL, LINK_L1_MM + LINK_L2_MM, p.y);
 }
 
 static void test_fk_codo_plegado(void)
 {
-    /* q1=0, q2=180 -> el antebrazo vuelve sobre el brazo: x = l1-l2 = 50 */
+    /* q1=0, q2=180 -> el antebrazo vuelve sobre el brazo: x = l1-l2 */
     Point_t p = kin_forward(0.0f, 180.0f);
-    TEST_ASSERT_FLOAT_WITHIN(TOL, 50.0f, p.x);
+    TEST_ASSERT_FLOAT_WITHIN(TOL, LINK_L1_MM - LINK_L2_MM, p.x);
     TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f,  p.y);
 }
 
 static void test_fk_codo_90(void)
 {
-    /* q1=0, q2=90 -> (l1, l2) = (200, 150) */
+    /* q1=0, q2=90 -> (l1, l2) */
     Point_t p = kin_forward(0.0f, 90.0f);
-    TEST_ASSERT_FLOAT_WITHIN(TOL, 200.0f, p.x);
-    TEST_ASSERT_FLOAT_WITHIN(TOL, 150.0f, p.y);
+    TEST_ASSERT_FLOAT_WITHIN(TOL, LINK_L1_MM, p.x);
+    TEST_ASSERT_FLOAT_WITHIN(TOL, LINK_L2_MM, p.y);
 }
 
 /* --- LA PRUEBA QUE MAS IMPORTA: ida y vuelta FK -> IK -> FK -------------
@@ -141,7 +141,7 @@ static void test_codo_arriba_queda_fisicamente_arriba(void)
 static void test_fuera_de_alcance(void)
 {
     Joints_t j;
-    TEST_ASSERT_EQUAL(IK_OUT_OF_REACH, kin_inverse(400.0f, 0.0f, ELBOW_DOWN, &j));
+    TEST_ASSERT_EQUAL(IK_OUT_OF_REACH, kin_inverse(WS_R_MAX_MM + 5.0f, 0.0f, ELBOW_DOWN, &j));
 }
 
 static void test_demasiado_cerca(void)
@@ -154,7 +154,40 @@ static void test_demasiado_cerca(void)
 static void test_por_debajo_de_la_mesa(void)
 {
     Joints_t j;
-    TEST_ASSERT_EQUAL(IK_BELOW_TABLE, kin_inverse(0.0f, -300.0f, ELBOW_DOWN, &j));
+    TEST_ASSERT_EQUAL(IK_BELOW_TABLE, kin_inverse(50.0f, WS_Y_MIN_MM - 5.0f, ELBOW_DOWN, &j));
+}
+
+/* U3: el brazo esta montado en una pared en X = -35 mm. Ni la punta ni el
+ * codo pueden pasar de WS_X_MIN_MM. */
+static void test_pared(void)
+{
+    Joints_t j;
+    TEST_ASSERT_TRUE(WS_X_MIN_MM > WALL_X_MM);                  /* hay holgura */
+    TEST_ASSERT_EQUAL(IK_WALL, kin_inverse(WS_X_MIN_MM - 5.0f, -200.0f, ELBOW_UP, &j));
+    TEST_ASSERT_EQUAL(IK_OK,   kin_inverse(WS_X_MIN_MM + 5.0f, -200.0f, ELBOW_UP, &j));
+    /* y los limites articulares de config.h nunca lo dejan llegar a la pared */
+    TEST_ASSERT_TRUE(kin_joints_in_limits(A1_MIN_DEG, 0.0f));
+}
+
+/* U3: las columnas del tablero estan DEBAJO del hombro. Para cualquier punto
+ * por debajo del hombro, ELBOW_UP (q2 < 0) es la solucion que deja el codo
+ * mas LEJOS de la pared: cos(phi + a) > cos(phi - a) cuando sin(phi) < 0.
+ * La columna 1 (x = -14 mm, a la altura de soltar) es el caso critico. */
+static void test_codo_lejos_de_la_pared(void)
+{
+    const float y_soltar = 199.0f - SHOULDER_HEIGHT_MM;      /* marco del hombro */
+    for (int k = 0; k < 7; ++k) {
+        const float x = -14.0f + 28.0f * k;
+        Joints_t up, down;
+        TEST_ASSERT_EQUAL(IK_OK, kin_inverse(x, y_soltar, ELBOW_UP, &up));
+        const IkResult_t rd = kin_inverse(x, y_soltar, ELBOW_DOWN, &down);
+        const float codo_up = LINK_L1_MM * cosf(up.q1 * (float)M_PI / 180.0f);
+        TEST_ASSERT_TRUE(codo_up > 0.0f);
+        if (rd == IK_OK) {
+            const float codo_down = LINK_L1_MM * cosf(down.q1 * (float)M_PI / 180.0f);
+            TEST_ASSERT_TRUE(codo_up > codo_down);
+        }
+    }
 }
 
 /* --- EL CASO QUE JUSTIFICA VALIDAR LA RECTA COMPLETA --------------------
@@ -170,8 +203,8 @@ static void test_por_debajo_de_la_mesa(void)
 static void test_recta_valida_en_extremos_falla_en_medio(void)
 {
     /* Puntos hallados por busqueda exhaustiva en la rama q2 > 0 (codo abajo). */
-    Point_t a = {  80.0f, 130.0f };
-    Point_t b = { 140.0f,  45.0f };
+    Point_t a = { -20.0f, 160.0f };
+    Point_t b = {  60.0f, 150.0f };
 
     /* Los dos extremos, por separado, son perfectamente alcanzables */
     TEST_ASSERT_EQUAL(IK_OK, kin_inverse(a.x, a.y, ELBOW_DOWN, NULL));
@@ -196,8 +229,8 @@ static void test_alcance_efectivo(void)
     const float rmin = kin_effective_r_min();
     const float rmax = kin_effective_r_max();
 
-    TEST_ASSERT_FLOAT_WITHIN(0.5f, 141.7f, rmin);
-    TEST_ASSERT_TRUE(rmin > fabsf(LINK_L1_MM - LINK_L2_MM));   /* > 50 mm */
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 159.3f, rmin);               /* L1 220, L2 190 */
+    TEST_ASSERT_TRUE(rmin > fabsf(LINK_L1_MM - LINK_L2_MM));
     TEST_ASSERT_TRUE(rmax <= LINK_L1_MM + LINK_L2_MM);
     TEST_ASSERT_TRUE(rmax > rmin);
 
@@ -284,10 +317,10 @@ static void test_supervisor_tolera_un_micropaso_en_el_borde(void)
                                                SUPERVISOR_TOL_DEG));
 
     /* Espacio de trabajo: una decima de mm bajo la mesa */
-    TEST_ASSERT_EQUAL(IK_BELOW_TABLE, kin_point_in_workspace(200.0f, WS_Y_MIN_MM - 0.1f));
-    TEST_ASSERT_EQUAL(IK_OK, kin_point_in_workspace_tol(200.0f, WS_Y_MIN_MM - 0.1f,
+    TEST_ASSERT_EQUAL(IK_BELOW_TABLE, kin_point_in_workspace(50.0f, WS_Y_MIN_MM - 0.1f));
+    TEST_ASSERT_EQUAL(IK_OK, kin_point_in_workspace_tol(50.0f, WS_Y_MIN_MM - 0.1f,
                                                         SUPERVISOR_TOL_MM));
-    TEST_ASSERT_EQUAL(IK_BELOW_TABLE, kin_point_in_workspace_tol(200.0f, WS_Y_MIN_MM - 5.0f,
+    TEST_ASSERT_EQUAL(IK_BELOW_TABLE, kin_point_in_workspace_tol(50.0f, WS_Y_MIN_MM - 5.0f,
                                                                  SUPERVISOR_TOL_MM));
     /* Y el margen no lleva a la singularidad del brazo estirado */
     TEST_ASSERT_TRUE(WS_R_MAX_MM + SUPERVISOR_TOL_MM < LINK_L1_MM + LINK_L2_MM);
@@ -298,8 +331,8 @@ static void test_supervisor_tolera_un_micropaso_en_el_borde(void)
  * el brazo tras ir a y = WS_Y_MIN) y corre sobre el borde es valido. */
 static void test_movl_desde_un_borde_redondeado(void)
 {
-    const Point_t a = { 180.0f, WS_Y_MIN_MM - 0.05f };
-    const Point_t b = { 220.0f, WS_Y_MIN_MM };
+    const Point_t a = {  40.0f, WS_Y_MIN_MM - 0.05f };
+    const Point_t b = {  80.0f, WS_Y_MIN_MM };
     TEST_ASSERT_TRUE(kin_validate_line(a, b, ELBOW_UP, 40, NULL) != IK_OK);
     TEST_ASSERT_EQUAL(IK_OK, kin_validate_line_tol(a, b, ELBOW_UP, 40,
                                                    SUPERVISOR_TOL_DEG,
@@ -307,20 +340,20 @@ static void test_movl_desde_un_borde_redondeado(void)
 }
 
 /* Un MOVJ entre dos poses validas puede pasar fuera del espacio en medio:
- * de (-95,-135) a (-85,+135) el codo cruza por q2 = 0 con el brazo apuntando
- * hacia abajo y estirado, a y = -350, bajo la mesa. Debe rechazarse ANTES de
+ * de (-95,+40) a (-70,-50) el codo cruza por q2 = 0 con el brazo apuntando
+ * hacia abajo y estirado, a y = -408, bajo la mesa. Debe rechazarse ANTES de
  * arrancar, no frenarse a medio camino. */
 static void test_movj_que_baja_de_la_mesa_en_medio(void)
 {
-    TEST_ASSERT_TRUE(kin_joints_in_limits(-95.0f, -135.0f));
-    TEST_ASSERT_TRUE(kin_joints_in_limits(-85.0f,  135.0f));
-    const Point_t pa = kin_forward(-95.0f, -135.0f);
-    const Point_t pb = kin_forward(-85.0f,  135.0f);
+    TEST_ASSERT_TRUE(kin_joints_in_limits(-95.0f, 40.0f));
+    TEST_ASSERT_TRUE(kin_joints_in_limits(-70.0f, -50.0f));
+    const Point_t pa = kin_forward(-95.0f, 40.0f);
+    const Point_t pb = kin_forward(-70.0f, -50.0f);
     TEST_ASSERT_EQUAL(IK_OK, kin_point_in_workspace(pa.x, pa.y));
     TEST_ASSERT_EQUAL(IK_OK, kin_point_in_workspace(pb.x, pb.y));
 
     Point_t fallo;
-    const IkResult_t r = kin_validate_joint_path(-95.0f, -135.0f, -85.0f, 135.0f,
+    const IkResult_t r = kin_validate_joint_path(-95.0f, 40.0f, -70.0f, -50.0f,
                                                  MOVJ_VALIDATE_SAMPLES,
                                                  SUPERVISOR_TOL_DEG,
                                                  SUPERVISOR_TOL_MM, &fallo);
@@ -352,6 +385,8 @@ int main(int, char **)
     RUN_TEST(test_fuera_de_alcance);
     RUN_TEST(test_demasiado_cerca);
     RUN_TEST(test_por_debajo_de_la_mesa);
+    RUN_TEST(test_pared);
+    RUN_TEST(test_codo_lejos_de_la_pared);
     RUN_TEST(test_recta_valida_en_extremos_falla_en_medio);
     RUN_TEST(test_alcance_efectivo);
     RUN_TEST(test_recta_valida);
