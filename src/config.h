@@ -320,8 +320,14 @@
  * -------------------------------------------------------------------------*/
 #define ESTOP_ENABLE            1       /* 0 = ignorar el hongo (sin cablear) */
 #define ESTOP_ACTIVE_LEVEL      HIGH
-#define ESTOP_CONFIRM_READS     3
-#define ESTOP_CONFIRM_US        100     /* entre lecturas: 3 x 100 us         */
+#define ESTOP_CONFIRM_READS     5
+#define ESTOP_CONFIRM_US        100     /* entre lecturas: 5 x 100 us         */
+#define ESTOP_CONFIRM_TICKS     2       /* y en 2 ticks SEGUIDOS de TaskMotion
+                                           (5 ms entre uno y otro). Un servo
+                                           trabado mete picos de corriente en
+                                           la tierra comun que duran mas que
+                                           las lecturas de arriba; dos ticks
+                                           seguidos ya no. Latencia: +5 ms.   */
 #define ESTOP_DECEL_MULTIPLIER  8       /* x AXIS_MAX_ACCEL = 32000 pasos/s^2 */
 
 /* ===========================================================================

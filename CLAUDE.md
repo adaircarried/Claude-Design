@@ -92,7 +92,8 @@ universitario de Control de Robots, con tres parciales evaluados.
   con 100 uF junto al servo. `GRIPPER 0x13` (u8 angulo, u16 espera) por la
   cola; consola `GRIP`, `OPEN`, `CLOSE`. Angulos en `GRIP_*_DEG`.
 - Paro: hongo NC en GPIO 18 con pull-up INTERNO (no habia 10k ni 100 nF);
-  confirmacion por 3 lecturas contra ruido. Frena con 8x la aceleracion sin
+  confirmacion por 5 lecturas y 2 ticks seguidos de TaskMotion (10 ms) contra
+  el ruido de un servo trabado. Frena con 8x la aceleracion sin
   soltar los motores, rechaza todo con `ERR_PARO_EMERGENCIA` (0x11) y solo
   sale con el hongo liberado + CLEAR. Fallo `FAULT_EMERGENCY` (9).
 - ELBOW_UP ya es la solucion de "codo lejos de la pared" para todo punto

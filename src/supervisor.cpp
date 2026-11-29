@@ -115,11 +115,19 @@ bool sv_estop_pressed(void)
 void sv_estop_poll(void)
 {
 #if ESTOP_ENABLE
+    static uint8_t ticks_alto = 0;
+
     /* Lectura rapida primero: en operacion normal el pin esta en BAJO y no se
      * gasta nada mas. */
-    if (digitalRead(PIN_ESTOP) != ESTOP_ACTIVE_LEVEL) { g_estop_edge = false; return; }
+    if (digitalRead(PIN_ESTOP) != ESTOP_ACTIVE_LEVEL) {
+        g_estop_edge = false;
+        ticks_alto = 0;
+        return;
+    }
     if (g_fault == FAULT_EMERGENCY) return;          /* ya atendido */
-    if (!sv_estop_pressed()) return;                 /* fue un pico de ruido */
+    if (!sv_estop_pressed()) { ticks_alto = 0; return; }   /* pico de ruido */
+    if (++ticks_alto < ESTOP_CONFIRM_TICKS) return;  /* esperar el siguiente tick */
+    ticks_alto = 0;
 
     if (!g_estop_edge) { g_estop_t0_us = micros(); g_estop_edge = true; }
     sv_request_abort(FAULT_EMERGENCY);
