@@ -1,11 +1,12 @@
 """
-pendant.py - Teach pendant del brazo RR (programa de la PC de la U2)
+pendant.py - Teach pendant del brazo RR (U3: pinza, subrutinas y paro)
 =====================================================================
 
 Ejecutar en Windows:      python pendant.py
 
-Es el programa de la U2 que habla con el ESP32 por el protocolo binario, y a
-la vez la herramienta con la que se enseñan los puntos de la U3:
+Nacio en la U2 para hablar con el ESP32 por el protocolo binario; en la U3 es
+la herramienta con la que se calibra la pinza, se enseñan los puntos y se
+prueban las subrutinas:
 
   * Jog articular (J1, J2) y cartesiano (X, Y en linea recta), por pasos
   * Ir a una coordenada exacta: angulos (q1, q2) o posicion (X, Y)
@@ -71,7 +72,7 @@ class Pendant:
         self.puntos = self._cargar_puntos()
         self._vivo = True
 
-        raiz.title("Teach pendant - Brazo RR 2 GDL (U2)")
+        raiz.title("Teach pendant - Brazo RR 2 GDL (U3)")
         raiz.minsize(1040, 640)
         raiz.bind("<Escape>", lambda e: self.parar())
         raiz.protocol("WM_DELETE_WINDOW", self.salir)
@@ -273,7 +274,7 @@ class Pendant:
         fb.columnconfigure((0, 1), weight=1)
         self._refrescar_puntos()
 
-        fd = ttk.LabelFrame(f, text="Diagnóstico del enlace (U2)", padding=6)
+        fd = ttk.LabelFrame(f, text="Diagnóstico del enlace", padding=6)
         fd.pack(fill="x", pady=6)
         self.v_diag = tk.StringVar(value="—")
         ttk.Label(fd, textvariable=self.v_diag, font=("Consolas", 9), justify="left").pack(anchor="w")
