@@ -495,6 +495,14 @@ static void dispatch(const Setpoint_t *sp)
     g_cur        = *sp;
     g_cur_active = true;
 
+    /* SOLTAR la pinza quita fuerza: se permite siempre, incluso en paro. */
+    if (sp->type == MOTION_GRIPPER && sp->aux == GRIP_RELEASE_CODE) {
+        gripper_release();
+        report_line("OK GRIP OFF: servo suelto, sin fuerza");
+        sp_done();
+        return;
+    }
+
     /* Con el paro de emergencia activo no se ejecuta NADA, ni JOG ni pinza. */
     if (sv_get_fault() == FAULT_EMERGENCY) {
         report_line("ERR PARO_EMERGENCIA: libera el hongo y manda CLEAR");

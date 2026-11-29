@@ -247,6 +247,12 @@ class Robot:
                           payload=P.pl_pinza(int(grados), int(espera_ms))).seq
 
     # --- Funciones bloqueantes de la U3: regresan cuando el robot termina -----
+    SOLTAR_PINZA = 255          # GRIP 255: el servo queda suelto, sin fuerza
+
+    def soltar_pinza(self) -> None:
+        """Deja el servo sin senal (deja de zumbar si estaba trabado)."""
+        self.esperar_fin(self.pinza(self.SOLTAR_PINZA, avisar=True), 3.0)
+
     def grip(self, grados: int, espera_ms: int = 0, timeout: float = 5.0) -> None:
         """Mueve la pinza y espera el DONE (ErrorRobot si la rechaza)."""
         self.esperar_fin(self.pinza(grados, espera_ms, avisar=True), timeout)

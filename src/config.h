@@ -289,6 +289,11 @@
 #define GRIP_SETTLE_MS          300     /* el SG90 gira 60 grados en ~0.1 s:
                                            300 ms bastan para abrir o cerrar */
 #define GRIP_MAX_WAIT_MS        3000    /* espera maxima que acepta el comando */
+#define GRIP_RELEASE_CODE       255     /* GRIP 255 (o GRIP OFF) = SOLTAR: deja
+                                           de mandar pulsos y el servo queda
+                                           suelto, sin fuerza. Es la forma de
+                                           callar un servo trabado que zumba
+                                           sin desconectarlo                  */
 #define GRIP_OPEN_AT_BOOT       0       /* 1 = al arrancar va a GRIP_OPEN_DEG.
                                            En 0 hasta calibrar la pinza: un
                                            angulo equivocado al encender forzaria

@@ -111,6 +111,7 @@ static void print_help(void)
     report_line("                     CUIDADO: DISABLE deja caer el brazo");
     report_line("CLEAR                borra el fallo actual (tras el hongo: liberarlo primero)");
     report_line("GRIP <grados> [ms]   mueve la pinza y espera (por defecto 300 ms)");
+    report_line("GRIP OFF             suelta el servo (sin fuerza): calla un servo trabado");
     report_line("OPEN / CLOSE         pinza a GRIP_OPEN_DEG / GRIP_CLOSED_DEG de config.h");
     report_line("SAVE                 guarda velocidad y codo en memoria no volatil");
     report_line("HELP                 esta ayuda");
@@ -199,11 +200,11 @@ static void handle_line(char *line)
         if (!strcmp(cmd, "OPEN"))       ang = GRIP_OPEN_DEG;
         else if (!strcmp(cmd, "CLOSE")) ang = GRIP_CLOSED_DEG;
         else {
-            if (!a1) { report_line("ERR SINTAXIS: GRIP <grados> [espera_ms]"); return; }
-            ang = atoi(a1);
+            if (!a1) { report_line("ERR SINTAXIS: GRIP <grados> [espera_ms]  o  GRIP OFF"); return; }
+            ang = (!strcmp(a1, "OFF") || !strcmp(a1, "off")) ? GRIP_RELEASE_CODE : atoi(a1);
         }
         const int32_t wait = (!strcmp(cmd, "GRIP") && a2) ? atoi(a2) : 0;
-        if (!gripper_angle_valid(ang)) {
+        if (!gripper_angle_valid(ang) && ang != GRIP_RELEASE_CODE) {
             report_printf("ERR GRIP_RANGO %ld fuera de [%d, %d]\n", (long)ang, GRIP_MIN_DEG, GRIP_MAX_DEG);
             return;
         }

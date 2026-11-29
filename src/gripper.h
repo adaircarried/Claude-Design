@@ -17,3 +17,5 @@ void    gripper_init(void);
 bool    gripper_angle_valid(int32_t deg);   /* dentro de GRIP_MIN/MAX_DEG */
 void    gripper_write(uint8_t deg);         /* sin validar: valida antes   */
 uint8_t gripper_get(void);                  /* ultimo angulo mandado       */
+void    gripper_release(void);              /* sin pulsos: servo suelto    */
+bool    gripper_is_released(void);

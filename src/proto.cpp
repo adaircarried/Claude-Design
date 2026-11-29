@@ -297,11 +297,14 @@ static void handle_frame(const Frame_t *f, uint32_t now_ms)
         /* Payload: u8 angulo, u16 espera_ms (0 = GRIP_SETTLE_MS).
          * La pinza no necesita referencia ni drivers (el servo tiene su
          * propia alimentacion), pero si respeta el paro y los fallos. */
-        if (sv_get_fault() == FAULT_EMERGENCY) { reply_nack(&r, ERR_PARO_EMERGENCIA); break; }
-        if (sv_get_fault() != FAULT_NONE)      { reply_nack(&r, ERR_FALLO_ACTIVO);    break; }
         const uint8_t  ang  = f->payload[0];
+        /* SOLTAR se acepta siempre, incluso con fallo o paro: quita fuerza. */
+        if (ang != GRIP_RELEASE_CODE) {
+            if (sv_get_fault() == FAULT_EMERGENCY) { reply_nack(&r, ERR_PARO_EMERGENCIA); break; }
+            if (sv_get_fault() != FAULT_NONE)      { reply_nack(&r, ERR_FALLO_ACTIVO);    break; }
+        }
         const uint16_t wait = rd_u16(&f->payload[1]);
-        if (!gripper_angle_valid(ang) || wait > GRIP_MAX_WAIT_MS) {
+        if ((!gripper_angle_valid(ang) && ang != GRIP_RELEASE_CODE) || wait > GRIP_MAX_WAIT_MS) {
             reply_nack(&r, ERR_FUERA_DE_RANGO);
             break;
         }

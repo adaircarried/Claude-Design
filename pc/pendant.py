@@ -232,8 +232,10 @@ class Pendant:
         ttk.Button(fg, text="+5", width=4, command=lambda: self.paso_pinza(+5)).grid(row=0, column=3)
         ttk.Button(fg, text="Mover", width=7, command=lambda: self.mover_pinza(self.pinza_libre, "Mover")
                    ).grid(row=0, column=4, padx=2)
+        ttk.Button(fg, text="Soltar", width=7, command=self.soltar_pinza
+                   ).grid(row=0, column=5, padx=2)
         fb = ttk.Frame(fg)
-        fb.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(2, 4))
+        fb.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(2, 4))
         ttk.Button(fb, text="Guardar como ABIERTA", command=lambda: self.guardar_pinza("abierta")
                    ).pack(side="left", expand=True, fill="x", padx=1)
         ttk.Button(fb, text="Guardar como CERRADA", command=lambda: self.guardar_pinza("cerrada")
@@ -390,6 +392,10 @@ class Pendant:
                 return json.load(fh).get("pinza", {})
         except Exception:                               # noqa: BLE001
             return {}
+
+    def soltar_pinza(self):
+        """Corta la senal del servo: queda suelto y deja de zumbar."""
+        self._en_hilo("Pinza: soltar (sin fuerza)", lambda: self.robot.soltar_pinza())
 
     def paso_pinza(self, d):
         try:

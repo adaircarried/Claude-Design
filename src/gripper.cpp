@@ -18,6 +18,7 @@
  * (ledcAttach) en lugar de por canal (ledcSetup + ledcAttachPin).
  * -------------------------------------------------------------------------*/
 static uint8_t g_deg = GRIP_OPEN_DEG;
+static bool    g_released = true;          /* sin pulsos hasta el primer GRIP */
 
 static uint32_t deg_to_duty(uint8_t deg)
 {
@@ -49,6 +50,7 @@ void gripper_write(uint8_t deg)
 {
     if (deg > 180) deg = 180;
     g_deg = deg;
+    g_released = false;
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
     ledcWrite(PIN_GRIPPER_SERVO, deg_to_duty(deg));
 #else
@@ -57,3 +59,17 @@ void gripper_write(uint8_t deg)
 }
 
 uint8_t gripper_get(void) { return g_deg; }
+bool    gripper_is_released(void) { return g_released; }
+
+/* Ciclo de trabajo 0 = sin pulsos. Un servo de modelismo sin pulsos deja de
+ * corregir su posicion: queda suelto y deja de consumir corriente. Si estaba
+ * trabado contra un tope, deja de zumbar y de calentarse. */
+void gripper_release(void)
+{
+    g_released = true;
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWrite(PIN_GRIPPER_SERVO, 0);
+#else
+    ledcWrite(SERVO_LEDC_CHANNEL, 0);
+#endif
+}

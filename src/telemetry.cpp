@@ -120,7 +120,8 @@ void telemetry_status_report(void)
                   p.x, p.y, sqrtf(p.x * p.x + p.y * p.y));
     report_printf("codo      : %s\n", motion_get_elbow() == ELBOW_UP ? "ARRIBA" : "ABAJO");
     report_printf("velocidad : %u %%\n", (unsigned)motion_get_speed_pct());
-    report_printf("pinza     : %u grados\n", (unsigned)gripper_get());
+    if (gripper_is_released()) report_line("pinza     : SUELTA (sin senal)");
+    else report_printf("pinza     : %u grados\n", (unsigned)gripper_get());
     report_printf("hongo     : %s\n", sv_estop_pressed() ? "PRESIONADO (paro)" : "suelto");
     report_printf("finales   : A1=%s A2=%s\n",
                   sv_limit_raw(1) ? "PISADO" : "libre",
