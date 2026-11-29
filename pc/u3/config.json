@@ -1,5 +1,5 @@
 {
-  "_nota": "Coordenadas en mm, marco de la BASE (origen en la mesa bajo el hombro, X alejandose de la pared, Y hacia arriba). El tablero va con su borde a 60 mm de la cara de la pared (col 1 en x = 46). home, dispensador y columnas_soltar son INICIALES: solo los usa el modo --sim. En el robot real se usan los puntos ensenados con el pendant (pc/puntos.json) y las subrutinas de programas.json.",
+  "_nota": "Coordenadas en mm, marco de la BASE (origen en la mesa bajo el hombro, X alejandose de la pared, Y hacia arriba). Tablero con su borde a 140 mm de la cara de la pared (col 1 en x = 126). Estacion de toma entre la pared y el tablero. home, dispensador y columnas_soltar son INICIALES: solo los usa el modo --sim; en el robot real se usan los puntos ensenados con el pendant.",
   "puerto_serial": "COM7",
   "camara": 0,
   "profundidad_minimax": 6,
@@ -9,87 +9,87 @@
     "robot": "rojo"
   },
   "tablero": {
-    "x_col1": 46.0,
+    "x_col1": 126.0,
     "y_fila1": 30.0,
     "paso_col": 28.0,
     "paso_fila": 24.0
   },
   "home": [
-    210.0,
-    280.0
+    180.0,
+    290.0
   ],
   "dispensador": {
     "toma": [
-      270.0,
-      229.0
+      70.0,
+      199.0
     ]
   },
   "columnas_soltar": [
     [
-      46,
+      126,
       199
     ],
     [
-      74,
+      154,
       199
     ],
     [
-      102,
+      182,
       199
     ],
     [
-      130,
+      210,
       199
     ],
     [
-      158,
+      238,
       199
     ],
     [
-      186,
+      266,
       199
     ],
     [
-      214,
+      294,
       199
     ]
   ],
   "puntos_calibracion": [
     [
-      40,
-      70
+      120,
+      90
     ],
     [
-      130,
-      70
+      180,
+      90
     ],
     [
-      210,
-      70
+      235,
+      90
     ],
     [
-      40,
-      125
+      120,
+      140
     ],
     [
-      130,
-      125
+      180,
+      140
     ],
     [
-      210,
-      125
+      235,
+      140
     ],
     [
-      40,
-      180
+      120,
+      190
     ],
     [
-      130,
-      180
+      180,
+      190
     ],
     [
-      210,
-      180
+      235,
+      190
     ]
   ],
   "camara_ajustes": {

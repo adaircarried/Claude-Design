@@ -41,9 +41,11 @@ detiene sin mover el robot. Por eso el cruce hacia la columna es una recta (MOVL
 
 ## Ubicación del tablero
 
-- Su borde del lado de la pared a **60 mm de la cara de la pared** (columna 1 en x = 46 mm),
-  con un separador fijo que sirva de tope para volver a ponerlo igual.
-- La **estación de toma a la derecha del tablero** (x de 260 a 290 mm), fuera de su caja.
+- Su borde del lado de la pared a **140 mm de la cara de la pared** (columna 1 en x = 126 mm,
+  columna 7 en x = 294 mm), con un tope fijo para volver a ponerlo igual tras calibrar.
+- La **estación de toma ENTRE la pared y el tablero**: centro de la ficha a unos 70 mm de la
+  vertical del hombro (x = 70 mm) y a la altura de soltar
+  (199 mm sobre la mesa). A la derecha del tablero el brazo tendría que estirarse casi al límite.
 
 ## Por qué la homografía es exacta aquí
 

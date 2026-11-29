@@ -215,25 +215,37 @@ class Pendant:
 
     def _col_puntos(self, f):
         # --- Pinza (U3) ---------------------------------------------------
+        # Calibracion a mano: se mueve el servo de 5 en 5 grados viendo la pinza
+        # y se guarda el angulo de abierta y el de cerrada, sean los que sean
+        # (el servo no dice donde esta: no hay forma de "leer" la posicion).
         fg = ttk.LabelFrame(f, text="Pinza (servo SG90)", padding=6)
         fg.pack(fill="x", pady=(0, 6))
-        self.pinza_abierta = tk.IntVar(value=90)
-        self.pinza_cerrada = tk.IntVar(value=90)
+        guardado = self._leer_pinza()
+        self.pinza_abierta = tk.IntVar(value=guardado.get("abierta", 90))
+        self.pinza_cerrada = tk.IntVar(value=guardado.get("cerrada", 90))
         self.pinza_libre = tk.IntVar(value=90)
+        ttk.Label(fg, text="Ángulo", width=8).grid(row=0, column=0, sticky="w")
+        ttk.Button(fg, text="−5", width=4, command=lambda: self.paso_pinza(-5)).grid(row=0, column=1)
+        ttk.Spinbox(fg, from_=0, to=180, increment=1, textvariable=self.pinza_libre, width=5
+                    ).grid(row=0, column=2, padx=2, pady=2)
+        ttk.Button(fg, text="+5", width=4, command=lambda: self.paso_pinza(+5)).grid(row=0, column=3)
+        ttk.Button(fg, text="Mover", width=7, command=lambda: self.mover_pinza(self.pinza_libre, "Mover")
+                   ).grid(row=0, column=4, padx=2)
+        fb = ttk.Frame(fg)
+        fb.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(2, 4))
+        ttk.Button(fb, text="Guardar como ABIERTA", command=lambda: self.guardar_pinza("abierta")
+                   ).pack(side="left", expand=True, fill="x", padx=1)
+        ttk.Button(fb, text="Guardar como CERRADA", command=lambda: self.guardar_pinza("cerrada")
+                   ).pack(side="left", expand=True, fill="x", padx=1)
         for fila, (texto, var, accion) in enumerate((
                 ("Abierta", self.pinza_abierta, "Abrir"),
-                ("Cerrada", self.pinza_cerrada, "Cerrar"),
-                ("Ángulo", self.pinza_libre, "Mover"))):
+                ("Cerrada", self.pinza_cerrada, "Cerrar")), start=2):
             ttk.Label(fg, text=texto, width=8).grid(row=fila, column=0, sticky="w")
-            ttk.Spinbox(fg, from_=0, to=180, increment=5, textvariable=var, width=5
-                        ).grid(row=fila, column=1, padx=2, pady=2)
-            ttk.Label(fg, text="°").grid(row=fila, column=2, sticky="w")
-            ttk.Button(fg, text=accion, width=8, command=lambda v=var, a=accion: self.mover_pinza(v, a)
-                       ).grid(row=fila, column=3, padx=2, pady=2)
-        ttk.Label(fg, foreground="gray", wraplength=260,
-                  text="Ajusta Cerrada de 5 en 5 hasta que la ficha quede firme sin que "
-                       "el servo zumbe fuerte. Copia los dos valores a u3/programas.json."
-                  ).grid(row=3, column=0, columnspan=4, sticky="w")
+            ttk.Label(fg, textvariable=var, width=4, font=("Consolas", 10, "bold")
+                      ).grid(row=fila, column=2)
+            ttk.Label(fg, text="°").grid(row=fila, column=3, sticky="w")
+            ttk.Button(fg, text=accion, width=7, command=lambda v=var, a=accion: self.mover_pinza(v, a)
+                       ).grid(row=fila, column=4, padx=2, pady=1)
 
         # --- Subrutinas (U3): programas.json + los puntos de abajo ------------
         fs = ttk.LabelFrame(f, text="Subrutinas (u3/programas.json)", padding=6)
@@ -330,8 +342,7 @@ class Pendant:
 
     def _cargar_subrutinas(self):
         try:
-            with open(os.path.join(os.path.dirname(ARCHIVO_PUNTOS), "u3", "programas.json"),
-                      encoding="utf-8") as fh:
+            with open(self.ARCHIVO_PROGRAMAS, encoding="utf-8") as fh:
                 nombres = list(json.load(fh)["subrutinas"])
         except Exception as e:                          # noqa: BLE001
             self.log(f"✗ No se pudo leer u3/programas.json: {e}", "err")
@@ -369,6 +380,46 @@ class Pendant:
             prog = Programa.desde_archivos(robot, cfg, log=self.log, operador=self._operador)
             prog.ejecutar(nombre, n=n)
         self._en_hilo(f"Subrutina {nombre} (col {n})", tarea)
+
+    ARCHIVO_PROGRAMAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "u3", "programas.json")
+
+    def _leer_pinza(self) -> dict:
+        try:
+            with open(self.ARCHIVO_PROGRAMAS, encoding="utf-8") as fh:
+                return json.load(fh).get("pinza", {})
+        except Exception:                               # noqa: BLE001
+            return {}
+
+    def paso_pinza(self, d):
+        try:
+            v = int(self.pinza_libre.get()) + d
+        except (tk.TclError, ValueError):
+            v = 90
+        self.pinza_libre.set(max(0, min(180, v)))
+        self.mover_pinza(self.pinza_libre, f"{d:+d}°")
+
+    def guardar_pinza(self, cual):
+        """Guarda el angulo actual como abierta o cerrada en u3/programas.json,
+        que es de donde lo toman las subrutinas."""
+        try:
+            ang = int(self.pinza_libre.get())
+            with open(self.ARCHIVO_PROGRAMAS, encoding="utf-8") as fh:
+                texto = fh.read()
+            prog = json.loads(texto)
+            prog.setdefault("pinza", {})[cual] = ang
+            # Se reescribe solo el bloque "pinza" para no desordenar el archivo
+            import re
+            bloque = json.dumps(prog["pinza"], indent=4, ensure_ascii=False).replace("\n}", "\n  }")
+            nuevo, n = re.subn(r'"pinza":\s*\{[^}]*\}', '"pinza": ' + bloque, texto, count=1)
+            if n != 1:
+                nuevo = json.dumps(prog, indent=2, ensure_ascii=False) + "\n"
+            with open(self.ARCHIVO_PROGRAMAS, "w", encoding="utf-8") as fh:
+                fh.write(nuevo)
+        except Exception as e:                          # noqa: BLE001
+            self.log(f"✗ No se pudo guardar la pinza: {e}", "err")
+            return
+        (self.pinza_abierta if cual == "abierta" else self.pinza_cerrada).set(ang)
+        self.log(f"✓ Pinza {cual} = {ang}° guardada en u3/programas.json", "ok")
 
     def mover_pinza(self, var, accion):
         try:

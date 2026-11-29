@@ -98,6 +98,14 @@ universitario de Control de Robots, con tres parciales evaluados.
 - ELBOW_UP ya es la solucion de "codo lejos de la pared" para todo punto
   bajo el hombro (test `test_codo_lejos_de_la_pared`).
 - Sin finales de carrera: se sigue con SETZERO (pose q1 = 0, q2 = -90).
+- Tablero a 140 mm de la pared (col 1 en x = 126, col 7 en x = 294, marco de la
+  base); estacion de toma entre la pared y el tablero (x ~ 70, y ~ 199).
+- Subrutinas ensenadas en `pc/u3/programas.json` sobre los puntos del pendant
+  (`home`, `toma`, `col1`..`col7`); el orquestador las llama. La PC revisa
+  cada MOVJ contra la caja del tablero antes de mandarlo.
+- Pinza: se calibra desde el pendant (+-5 grados y "Guardar como ABIERTA /
+  CERRADA"); los angulos viven en `programas.json`. El firmware no mueve el
+  servo al encender (`GRIP_OPEN_AT_BOOT 0`).
 - Sin simulador ni PlatformIO en la nube: el firmware se verifica con stubs
   (`-Wall -Wextra -Werror`, core 2.x y 3.x) y los tests nativos.
 

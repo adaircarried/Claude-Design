@@ -50,9 +50,9 @@ def test_punto_sin_ensenar_se_detecta_antes_de_mover():
 
 def test_movj_que_cruzaria_el_tablero_se_rechaza_antes_de_mover():
     prog = json.loads(json.dumps(PROG))
-    # De la toma directo a la altura de soltar de la columna 1: la curva del
-    # MOVJ se hunde y la ficha rozaria la parte de arriba del tablero.
-    prog["subrutinas"]["MALA"] = [{"MOVJ": "toma"}, {"MOVJ": "col1"}]
+    # De arriba de la toma directo a la altura de soltar de la columna 4: la
+    # curva del MOVJ se hunde y la ficha rozaria la parte de arriba del tablero.
+    prog["subrutinas"]["MALA"] = [{"MOVJ": "toma", "dy": 30}, {"MOVJ": "col4"}]
     p, r = programa(prog=prog)
     with pytest.raises(PG.ErrorPrograma, match="tablero"):
         p.ejecutar("MALA")
@@ -60,8 +60,8 @@ def test_movj_que_cruzaria_el_tablero_se_rechaza_antes_de_mover():
 
 
 def test_caja_del_tablero():
-    c = PG.caja_tablero({"x_col1": 46.0, "y_fila1": 30.0})
-    assert c == {"x_min": 25.0, "x_max": 235.0, "y_max": 182.0}   # 60 mm de la pared, 172 de alto + 10 de patas
+    c = PG.caja_tablero({"x_col1": 126.0, "y_fila1": 30.0})
+    assert c == {"x_min": 105.0, "x_max": 315.0, "y_max": 182.0}  # 140 mm de la pared, 172 de alto + 10 de patas
 
 
 def test_reanuda_tras_una_pausa():
