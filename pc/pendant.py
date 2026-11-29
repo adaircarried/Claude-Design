@@ -243,6 +243,8 @@ class Pendant:
                    ).pack(side="left", expand=True, fill="x", padx=1)
         ttk.Button(fb, text="Guardar como CERRADA", command=lambda: self.guardar_pinza("cerrada")
                    ).pack(side="left", expand=True, fill="x", padx=1)
+        ttk.Button(fg, text="Probar servo (90 → 60 → 90 → 120, y lo suelta)", command=self.probar_servo
+                   ).grid(row=4, column=0, columnspan=6, sticky="ew", pady=(4, 0))
         for fila, (texto, var, accion) in enumerate((
                 ("Abierta", self.pinza_abierta, "Abrir"),
                 ("Cerrada", self.pinza_cerrada, "Cerrar")), start=2):
@@ -395,6 +397,28 @@ class Pendant:
                 return json.load(fh).get("pinza", {})
         except Exception:                               # noqa: BLE001
             return {}
+
+    PRUEBA_SERVO = (90, 60, 90, 120)      # grados; 90 es donde ya se vio cerrar
+    PRUEBA_SERVO_PAUSA_S = 1.5
+
+    def probar_servo(self):
+        """Diagnostico: el servo va a cada angulo, espera 1.5 s y al final queda
+        suelto. Si funciona, la pinza abre hacia un lado (60 o 120) y cierra en
+        90. Si solo zumba sin moverse, el servo esta danado. Nunca se queda
+        trabado mas de 1.5 s."""
+        if not self.robot:
+            self.log("✗ Primero conecta el robot", "err")
+            return
+        def tarea():
+            try:
+                for ang in self.PRUEBA_SERVO:
+                    self.log(f"   prueba: servo a {ang}°... observa la pinza")
+                    self.robot.grip(ang)
+                    time.sleep(self.PRUEBA_SERVO_PAUSA_S)
+            finally:
+                self.robot.soltar_pinza()
+            return "terminada; el servo quedó suelto. ¿Se movió la pinza?"
+        self._en_hilo("Prueba del servo", tarea)
 
     def soltar_pinza(self):
         """Corta la senal del servo: queda suelto y deja de zumbar."""
