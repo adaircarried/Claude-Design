@@ -217,7 +217,6 @@ def calibrar(cfg, robot):
         el marcador en una tarjeta redonda que la pinza sujete como una ficha.
     """
     input("Retira el tablero, pon la tarjeta con el ArUco en la pinza y presiona Enter ")
-    import cv2
     import vision as vi
     cam = abrir_camara(cfg)
     pares_r, pares_i = [], []
