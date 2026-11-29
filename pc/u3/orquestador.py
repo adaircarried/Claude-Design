@@ -14,6 +14,7 @@ Uso:
     python orquestador.py --jugar 4            ciclo a ciegas: toma una ficha y la suelta en la columna 4
     python orquestador.py --sub TOMAR_FICHA    ejecuta una subrutina suelta
     python orquestador.py --sub SOLTAR_EN_COLUMNA --n 3
+    python orquestador.py --colores            lectura en vivo para ajustar los colores
 """
 from __future__ import annotations
 
@@ -235,6 +236,33 @@ def calibrar(cfg, robot):
     print("Listo. Regresa el tablero a sus topes antes de jugar.")
 
 
+def ver_colores(cfg):
+    """Muestra la lectura en vivo sobre la imagen. Tecla C: imprime el H/S/V
+    medio de cada celda (para ajustar los rangos de vision.Colores).
+    Tecla Q: salir."""
+    import cv2
+    import vision as vi
+    cal = vi.Calibracion.cargar("calibracion.json")
+    geo = vi.GeometriaTablero(**cfg["tablero"])
+    col = vi.Colores(humano=cfg["colores"]["humano"], robot=cfg["colores"]["robot"])
+    cam = abrir_camara(cfg)
+    print("C = imprimir H/S/V de cada celda (fila de arriba primero), Q = salir")
+    while True:
+        ok, frame = cam.read()
+        if not ok:
+            continue
+        t = vi.leer_tablero(frame, cal, geo, col)
+        cv2.imshow("tablero", vi.dibujar_lectura(frame, t, cal, geo))
+        k = cv2.waitKey(1) & 0xFF
+        if k in (ord("c"), ord("C")):
+            vi.calibrar_colores(frame, cal, geo)
+            print(c4.texto(t))
+        elif k in (ord("q"), ord("Q")):
+            break
+    cam.release()
+    cv2.destroyAllWindows()
+
+
 def preguntar_reanudar(estado):
     r = input(f"PAUSA en {estado}. Corrige (por ejemplo: libera el hongo y manda CLEAR "
               f"en el pendant) y presiona Enter para repetir ese paso, o 'q' para salir: ")
@@ -250,8 +278,12 @@ def main():
     ap.add_argument("--jugar", type=int, metavar="COL", help="ciclo a ciegas: toma y suelta en COL (1 a 7)")
     ap.add_argument("--sub", metavar="NOMBRE", help="ejecuta una subrutina de programas.json")
     ap.add_argument("--n", type=int, help="columna para las subrutinas que usan {n}")
+    ap.add_argument("--colores", action="store_true", help="lectura en vivo para ajustar colores (sin robot)")
     a = ap.parse_args()
     cfg = json.load(open("config.json", encoding="utf-8"))
+    if a.colores:
+        ver_colores(cfg)
+        return
     if a.sim:
         from robot_adapter import RobotSimulado
         ref = [None]
