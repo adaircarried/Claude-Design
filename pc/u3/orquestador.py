@@ -25,6 +25,7 @@ import time
 import conecta4 as c4
 from programa import ErrorPrograma, Programa
 
+CUADROS_FALLIDOS_MAX = 30          # ~1 s sin imagen -> PAUSA con el motivo
 ESTADOS = ("ESPERA_HUMANO", "VALIDA", "DECIDE", "TOMA", "SUELTA", "VERIFICA", "FIN", "PAUSA")
 
 
@@ -148,10 +149,17 @@ def lector_camara(cfg):
         if not listo:
             print("Tira tu ficha y presiona ESPACIO en la ventana 'tablero'")
         t0 = time.time()
+        fallos = 0
         while time.time() - t0 < timeout:
             ok, frame = cam.read()
             if not ok:
+                # Sin esto, una cámara desconectada dejaba el juego esperando
+                # 300 s en silencio antes de caer en PAUSA.
+                fallos += 1
+                if fallos >= CUADROS_FALLIDOS_MAX:
+                    raise RuntimeError("La cámara dejó de entregar imágenes: revisa el USB")
                 continue
+            fallos = 0
             t = est.alimentar(vi.leer_jugada(frame, actual, cal, geo, col))
             cv2.imshow("tablero", vi.dibujar_lectura(frame, t or actual or [[0] * 7] * 6, cal, geo))
             tecla = cv2.waitKey(1) & 0xFF

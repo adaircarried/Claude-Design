@@ -141,8 +141,11 @@ class Pendant:
                 ("xy", "Efector X, Y"), ("cola", "En cola")]):
             ttk.Label(fe, text=texto + ":").grid(row=i, column=0, sticky="w")
             v = tk.StringVar(value="—")
-            ttk.Label(fe, textvariable=v, font=("Consolas", 10, "bold")).grid(row=i, column=1, sticky="w", padx=6)
+            lb = ttk.Label(fe, textvariable=v, font=("Consolas", 10, "bold"))
+            lb.grid(row=i, column=1, sticky="w", padx=6)
             self.v_estado[clave] = v
+            if clave == "fallo":
+                self.lb_fallo = lb
 
         fo = ttk.LabelFrame(f, text="Operación", padding=6)
         fo.pack(fill="x", pady=6)
@@ -272,6 +275,8 @@ class Pendant:
         fp.pack(fill="both", expand=True)
         self.lst_puntos = tk.Listbox(fp, height=7, font=("Consolas", 9), exportselection=False)
         self.lst_puntos.pack(fill="both", expand=True)
+        self.lb_faltan = ttk.Label(fp, wraplength=420)
+        self.lb_faltan.pack(fill="x", pady=(2, 0))
         fb = ttk.Frame(fp)
         fb.pack(fill="x", pady=(4, 0))
         for i, (t, fn) in enumerate([("Guardar pose actual…", self.guardar_punto), ("Borrar", self.borrar_punto),
@@ -562,6 +567,7 @@ class Pendant:
         v = self.v_estado
         v["estado"].set(st.nombre_estado)
         v["fallo"].set(st.nombre_fallo)
+        self.lb_fallo.configure(foreground="" if st.nombre_fallo == "ninguno" else "#b00020")
         v["cero"].set("sí" if st.con_cero else "NO (haz SETZERO)")
         v["drivers"].set("energizados" if st.drivers else "LIBRES")
         v["q1"].set(f"{r.pasos_a_grados(st.pasos1):+8.2f}°  ({st.pasos1} pasos)")
@@ -730,11 +736,18 @@ class Pendant:
         with open(ARCHIVO_PUNTOS, "w", encoding="utf-8") as fh:
             json.dump(self.puntos, fh, indent=2, ensure_ascii=False)
 
+    PUNTOS_U3 = ["home", "toma"] + [f"col{k}" for k in range(1, 8)]
+
     def _refrescar_puntos(self):
         self.lst_puntos.delete(0, "end")
         for nombre, p in self.puntos.items():
             self.lst_puntos.insert("end", f"{nombre[:14]:<14} q({p['q1']:+.1f},{p['q2']:+.1f}) "
                                           f"xy({p['x']:.0f},{p['y']:.0f})")
+        faltan = [n for n in self.PUNTOS_U3 if n not in self.puntos]
+        if faltan:
+            self.lb_faltan.configure(text="Faltan para jugar: " + ", ".join(faltan), foreground="#b00020")
+        else:
+            self.lb_faltan.configure(text="✓ Están los 9 puntos de la U3", foreground="#1b7a1b")
 
     def _seleccionado(self) -> str | None:
         sel = self.lst_puntos.curselection()

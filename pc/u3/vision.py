@@ -145,11 +145,19 @@ def leer_tablero(frame, cal: Calibracion, geo: GeometriaTablero, col: Colores):
     return [[leer_celda(frame, cal, geo, col, f, k) for k in range(COLUMNAS)] for f in range(FILAS)]
 
 
-def leer_celda(frame, cal, geo, col, f, k, _cache={}):
-    hsv = _cache.get(id(frame))
-    if hsv is None:
-        _cache.clear()
-        hsv = _cache[id(frame)] = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+_CACHE_HSV = {"frame": None, "hsv": None}
+
+
+def leer_celda(frame, cal, geo, col, f, k):
+    # Se convierte a HSV una sola vez por cuadro. El caché guarda el CUADRO
+    # MISMO y compara identidad con `is`. Antes guardaba solo id(frame): al
+    # liberarse un cuadro, Python reutiliza su dirección para el siguiente y
+    # el caché devolvía el HSV del cuadro ANTERIOR (la mitad de las lecturas
+    # salían de una imagen vieja; ver tests/test_vision_sintetica.py).
+    if _CACHE_HSV["frame"] is not frame:
+        _CACHE_HSV["frame"] = frame
+        _CACHE_HSV["hsv"] = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    hsv = _CACHE_HSV["hsv"]
     c = geo.centros()[f, k]
     u, v = cal.robot_a_imagen([c])[0]
     esc = np.linalg.norm(cal.robot_a_imagen([c + [1.0, 0]])[0] - (u, v))   # px por mm

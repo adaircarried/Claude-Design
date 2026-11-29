@@ -69,3 +69,16 @@ def test_lectura_tablero():
     # con reglas del juego: el humano acaba de jugar la columna 7
     previo = [fila[:] for fila in estado]; previo[0][6] = 0
     assert vi.leer_jugada(img, previo, cal, geo, vi.Colores()) == estado
+
+
+def test_cada_cuadro_se_lee_de_su_propia_imagen():
+    """Regresión: el caché de HSV usaba id(frame); Python reutiliza la
+    dirección de un cuadro liberado y se leía la imagen anterior."""
+    cal = vi.Calibracion(np.eye(3))
+    geo = vi.GeometriaTablero(x_col1=50, y_fila1=50, paso_col=40, paso_fila=40)
+    col = vi.Colores()
+    for i in range(100):
+        rojo = i % 2 == 1
+        f = np.full((300, 300, 3), (0, 0, 220) if rojo else (40, 200, 240), np.uint8)
+        assert vi.leer_celda(f, cal, geo, col, 0, 0) == (vi.ROBOT if rojo else vi.HUMANO), i
+        del f

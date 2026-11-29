@@ -7,7 +7,6 @@ Convención del tablero
 from __future__ import annotations
 
 import math
-import random
 
 FILAS, COLUMNAS = 6, 7
 VACIO, HUMANO, ROBOT = 0, 1, 2
