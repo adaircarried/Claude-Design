@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import math
 import queue
 import random
 import threading
@@ -613,6 +614,25 @@ class Pendant:
         g = signo * self.paso_grados.get()
         self._en_hilo(f"JOG J{eje} {g:+g}°", lambda: self.robot.jog(eje, g) and None)
 
+    @staticmethod
+    def _fuera_de_alcance(x: float, y: float) -> str | None:
+        """Explica por que el firmware rechazaria (x, y), antes de mandarlo.
+        El firmware sigue siendo el que decide; esto solo da el motivo claro
+        en lugar de un FUERA_DE_RANGO generico."""
+        r = math.hypot(x, y)
+        if r > K.R_MAX_MM:
+            return (f"({x:.1f}, {y:.1f}) queda a {r:.1f} mm del hombro y el máximo es "
+                    f"{K.R_MAX_MM:.0f}: el brazo ya va casi estirado (L1 + L2 = "
+                    f"{K.L1_MM + K.L2_MM:.0f}). Acerca primero X hacia la pared y luego baja.")
+        if r < K.R_MIN_EFECTIVO_MM:
+            return (f"({x:.1f}, {y:.1f}) queda a {r:.1f} mm del hombro: el codo no se "
+                    f"cierra tanto (mínimo {K.R_MIN_EFECTIVO_MM:.0f} mm)")
+        if y < K.Y_MIN_MM:
+            return f"Y = {y:.1f} queda bajo el piso permitido ({K.Y_MIN_MM:.0f})"
+        if x < K.X_MIN_MM:
+            return f"X = {x:.1f} queda demasiado cerca de la pared (mínimo {K.X_MIN_MM:.0f})"
+        return None
+
     def jog_cart(self, eje: str, signo: int):
         st = self.est
         if not st or not st.con_cero:
@@ -620,6 +640,10 @@ class Pendant:
             return
         d = signo * self.paso_mm.get()
         x, y = (st.x_mm + d, st.y_mm) if eje == "X" else (st.x_mm, st.y_mm + d)
+        motivo = self._fuera_de_alcance(x, y)
+        if motivo:
+            self.log(f"✗ MOVL {eje}{d:+g} mm: {motivo}", "err")
+            return
         vel = self.vel_movl.get()                    # se lee aqui, en el hilo de Tk
         self._en_hilo(f"MOVL {eje}{d:+g} mm -> ({x:.1f}, {y:.1f})",
                       lambda: self.robot.movl(x, y, vel=vel) and None)
@@ -668,6 +692,11 @@ class Pendant:
             nombre = f"MOVJ a q = ({q1:.2f}, {q2:.2f}) -> X,Y = ({x:.1f}, {y:.1f})"
         else:
             nombre = f"MOVL en línea recta a X,Y ({a:.1f}, {b:.1f})"
+        if modo != "Q":
+            motivo = self._fuera_de_alcance(a, b)
+            if motivo:
+                self.log(f"✗ {motivo}", "err")
+                return
 
         vel_j, vel_l = self.vel_movj.get(), self.vel_movl.get()   # en el hilo de Tk
         def tarea():
