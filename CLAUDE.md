@@ -82,7 +82,8 @@ universitario de Control de Robots, con tres parciales evaluados.
 
 ## U3 (29 nov 2026): pinza, paro y medidas nuevas
 
-- Medidas del robot montado: L1 = 220, L2 = 190 mm (al centro de la ficha),
+- Medidas del robot montado: L1 = 220 (corregido a 192 el 30 nov, ver abajo),
+  L2 = 190 mm (al centro de la ficha),
   H = 402 mm (mesa a eje del hombro), pared en X = -35 mm. Limites nuevos:
   r <= 400, Y >= -380 (22 mm sobre la mesa), punta y codo con X >= -30.
 - El firmware sigue en el marco del HOMBRO. La PC (u3) usa el marco de la
@@ -129,8 +130,15 @@ universitario de Control de Robots, con tres parciales evaluados.
   articulacion) y `WS_R_MAX_MM` ahora se calcula de L1 + L2 - 10 (si quedaba
   por encima de L1 + L2, la inversa aceptaba puntos inalcanzables). Los tests
   de cinematica ya no dependen de L1 (probados con L1 de 192 a 220).
-- Pendiente: medir pared -> eje del hombro (para repartir los 227 entre L1 y
-  la pared) y confirmar la relacion con una prueba mas amplia y repetida.
+- Pared -> eje del hombro = 35 mm confirmado, asi que **L1 = 192**. Prueba C
+  (q2 = -30), tres veces: 375/282, 374/280, 374/280 -> relacion 0.849, 0.838,
+  0.838. Las dos poleas tienen los mismos dientes; la relacion es empirica y
+  repetible. **Aplicado: `LINK_L1_MM` 192, `A2_TRANSMISSION_RATIO` 0.844,
+  margen de R_MAX 5 mm (R_MAX = 377)**. Dispensador (395 de la pared, 320 de
+  la mesa) = (360, -82) en el hombro, r = 369, q2 ~ -30. Con L1 = 192 el
+  brazo ya no llega al piso de -380: lo mas bajo es y = -377.
+- Por verificar en el robot: si el motor del codo va en la base, mover solo
+  q1 cambia el angulo del antebrazo (acople). Prueba D en el pendant.
 
 ## Pendientes para la U3
 
@@ -192,7 +200,7 @@ cd pc && python -m unittest test_protocolo  # tests del lado de la PC
 ## Hardware
 
 ESP32 DevKit V1 · 2 × NEMA 17 con reductor 5:1 · 2 × TB6600 a 1/16 ·
-sin finales de carrera · 44.444 micropasos/grado · l1=220 mm, l2=190 mm.
+sin finales de carrera · 44.444 micropasos/grado · l1=192 mm, l2=190 mm · codo con relacion 0.844.
 
 Pines: PUL 25/32, DIR 26/33, ENA 27 (activo bajo), servo 13, hongo de paro 18.
 

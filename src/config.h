@@ -57,12 +57,16 @@
  * cada grado que gira la salida del reductor de su motor. 1.0 = acople
  * directo. Si la polea del motor y la del codo no son iguales (o la banda es
  * por friccion), aqui va su relacion: d_motor / d_codo, o dientes_motor /
- * dientes_codo. Medido: con 45 grados mandados el codo giro ~38 (0.85).
+ * dientes_codo. Las dos poleas tienen los mismos dientes y aun asi, medido
+ * con nivel y flexometro, el codo gira 0.838-0.849 de lo mandado, repetible
+ * (q2 de -90 a -45: 38.2 grados; de -90 a -30: 50.3-51.0). Se calibra con
+ * la medida, no con la teoria. Si la banda vuelve a patinar, esto no lo
+ * corrige: el error cambiaria de una vez a otra.
  *
  * Solo lo usa motion.cpp al hablar con FastAccelStepper. Todo lo demas
  * (protocolo, STATUS, limites, cinematica, PC) sigue en grados reales de la
  * articulacion: en STATUS los "pasos" del codo son grados x STEPS_PER_DEG. */
-#define A2_TRANSMISSION_RATIO   1.0f
+#define A2_TRANSMISSION_RATIO   0.844f  /* 30 nov: pruebas B y C, 4 medidas 0.838-0.849 */
 
 /* Backlash del reductor: 15 arcmin = 0.25 deg = ~11 micropasos.
  * ES EL FACTOR DOMINANTE DE PRECISION, no el micropaso:
@@ -92,7 +96,7 @@
  *   L1 = eje del hombro -> eje del codo
  *   L2 = eje del codo   -> CENTRO DE LA FICHA sujeta en la pinza
  * Antes eran 200 y 150 mm (brazo de la U2, sin pinza). */
-#define LINK_L1_MM              220.0f
+#define LINK_L1_MM              192.0f  /* 30 nov: 227 (pared->codo) - 35 (pared->hombro) */
 #define LINK_L2_MM              190.0f
 
 /* Marco de referencia del firmware: origen en el EJE DEL HOMBRO, +X alejandose
@@ -103,16 +107,18 @@
 #define SHOULDER_HEIGHT_MM      402.0f  /* H: mesa -> eje del hombro, medido */
 
 /* Espacio de trabajo util: anillo entre R_MIN y R_MAX.
- * El limite teorico es [|l1-l2|, l1+l2] = [30, 410] mm, pero se recorta con
- * margen: en r = 410 el brazo esta completamente estirado y la cinematica
+ * El limite teorico es [|l1-l2|, l1+l2] = [2, 382] mm, pero se recorta con
+ * margen: en r = 382 el brazo esta completamente estirado y la cinematica
  * inversa es singular (acos de un argumento que roza 1.0, cond. numerica
  * pesima y velocidades articulares que se disparan). En el otro extremo
  * manda el limite de q2 (ver kin_effective_r_min). */
 #define WS_R_MIN_MM             60.0f
 /* Se calcula desde los eslabones: si se corrige L1 o L2, el radio maximo se
  * corrige solo. Si quedara por encima de l1+l2, la inversa aceptaria puntos
- * que el brazo no alcanza. Con 220 + 190 da 400 mm. */
-#define WS_R_MAX_MARGIN_MM      10.0f
+ * que el brazo no alcanza. Con 192 + 190 da 377 mm: el dispensador (r = 369)
+ * entra con holgura; con el codo a -19 grados la inversa sigue bien
+ * condicionada. */
+#define WS_R_MAX_MARGIN_MM      5.0f
 #define WS_R_MAX_MM             (LINK_L1_MM + LINK_L2_MM - WS_R_MAX_MARGIN_MM)
 
 /* Piso: el centro de la ficha no baja de 22 mm sobre la mesa
@@ -202,7 +208,7 @@
  * Brazo horizontal (q1 = 0) y antebrazo colgando en vertical (q2 = -90):
  *   - se alinea facil: el brazo con un nivel o una escuadra, y el antebrazo
  *     cae solo a la vertical por gravedad
- *   - el efector queda en (L1, -L2) = (220, -190) mm, dentro del espacio y
+ *   - el efector queda en (L1, -L2) = (192, -190) mm, dentro del espacio y
  *     lejos de los limites articulares
  *   - es la rama de codo ARRIBA (q2 < 0), asi que un MOVL funciona justo
  *     despues del SETZERO, sin MOVJ previo
