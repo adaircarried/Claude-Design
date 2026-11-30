@@ -4,3 +4,9 @@
 .vscode/
 .DS_Store
 *.pyc
+# Archivos de cada computadora (U3): no van a git
+pc/u3/config_local.json
+pc/u3/calibracion.json
+pc/u3/rutinas.json
+pc/u3/camara.png
+pc/puntos.json

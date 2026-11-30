@@ -104,3 +104,23 @@ def test_camara_que_no_abre_se_explica(entorno, monkeypatch):
     monkeypatch.setattr(oq, "buscar_camaras", lambda maximo=5: [(1, 1280, 720)])
     with pytest.raises(RuntimeError, match="Cámaras que sí funcionan: 1"):
         oq.ver_camara(cfg)
+
+
+def test_cambiar_de_camara_y_guardarla(entorno, monkeypatch):
+    """Laptop: la 0 es la integrada. N pasa a la siguiente que dé imagen y G la
+    deja guardada en config_local.json, que cargar_config aplica encima."""
+    cfg, robot = entorno
+    abiertas = []
+
+    def abrir(c):
+        abiertas.append(c["camara"])
+        return CamaraFalsa(robot)
+    monkeypatch.setattr(oq, "abrir_camara", abrir)
+    monkeypatch.setattr(oq, "buscar_camaras", lambda maximo=5: [(0, 1280, 720), (1, 1280, 720)])
+    teclas = iter([ord("n"), ord("g"), ord("q")])
+    monkeypatch.setattr(cv2, "waitKey", lambda *a: next(teclas))
+    oq.ver_camara(dict(cfg, camara=0))
+    assert abiertas == [0, 1]
+    assert json.load(open("config_local.json"))["camara"] == 1
+    json.dump(cfg, open("config.json", "w"))
+    assert oq.cargar_config()["camara"] == 1

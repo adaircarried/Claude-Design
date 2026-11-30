@@ -143,6 +143,34 @@ def lector_simulado(juego_ref, auto_humano=None):
     return leer
 
 
+LOCAL = "config_local.json"
+
+
+def cargar_config(ruta="config.json") -> dict:
+    """config.json (en git) + config_local.json (de ESTA computadora, fuera de
+    git): ahí van la cámara y el puerto elegidos, para que un git pull no
+    choque con ellos."""
+    import os
+    with open(ruta, encoding="utf-8") as f:
+        cfg = json.load(f)
+    local = os.path.join(os.path.dirname(os.path.abspath(ruta)), LOCAL)
+    if os.path.exists(local):
+        with open(local, encoding="utf-8") as f:
+            cfg.update(json.load(f))
+    return cfg
+
+
+def guardar_local(**valores):
+    import os
+    d = {}
+    if os.path.exists(LOCAL):
+        with open(LOCAL, encoding="utf-8") as f:
+            d = json.load(f)
+    d.update(valores)
+    with open(LOCAL, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=2)
+
+
 def tablero_real(cfg) -> dict:
     """Geometría del tablero para la visión: la de config.json, pero con la
     columna 1 donde se grabó COL1 (si ya se grabó), por si el tablero se movió."""
@@ -256,8 +284,8 @@ def abrir_camara_o_explicar(cfg):
                            "los permisos de cámara de Windows.")
     lista = ", ".join(f"{i} ({w}x{h})" for i, w, h in hay)
     raise RuntimeError(f"La cámara {cfg['camara']} de config.json no entrega imagen. "
-                       f"Cámaras que sí funcionan: {lista}. Pon ese número en \"camara\" "
-                       f"de config.json.")
+                       f"Cámaras que sí funcionan: {lista}. Prueba con "
+                       f"python orquestador.py --camara N")
 
 
 def _texto(img, lineas):
@@ -305,16 +333,21 @@ def dibujar_ayudas(frame, cfg, cal=None, geo=None, lineas=()):
     return out
 
 
-def ver_camara(cfg):
-    """--camara: vista en vivo para conectar y acomodar la cámara. No necesita
-    el robot ni la calibración. Q = salir, F = guardar foto (camara.png)."""
+def ver_camara(cfg, indice=None):
+    """--camara [N]: vista en vivo para conectar y acomodar la cámara. No
+    necesita el robot ni la calibración.
+    N = siguiente cámara, G = usar esta (la guarda en config_local.json),
+    F = guardar foto (camara.png), Q = salir."""
     import os
     import cv2
     import vision as vi
+    cfg = dict(cfg)
+    if indice is not None:
+        cfg["camara"] = indice
     cam = abrir_camara_o_explicar(cfg)
     cal = vi.Calibracion.cargar("calibracion.json") if os.path.exists("calibracion.json") else None
     geo = vi.GeometriaTablero(**tablero_real(cfg))
-    print("Ventana 'camara': Q = salir, F = guardar foto en camara.png")
+    print("Ventana 'camara': N = siguiente cámara, G = usar esta, F = foto, Q = salir")
     t0, n, fps = time.time(), 0, 0.0
     while True:
         ok, frame = cam.read()
@@ -325,11 +358,25 @@ def ver_camara(cfg):
         if time.time() - t0 >= 1.0:
             fps, t0, n = n / (time.time() - t0), time.time(), 0
         h, w = frame.shape[:2]
-        img = dibujar_ayudas(frame, cfg, cal, geo,
-                             [(f"Camara {cfg['camara']}  {w}x{h}  {fps:.0f} fps", (255, 255, 255))])
+        img = dibujar_ayudas(frame, cfg, cal, geo, [
+            (f"Camara {cfg['camara']}  {w}x{h}  {fps:.0f} fps", (255, 255, 255)),
+            ("N = otra camara   G = usar esta   F = foto   Q = salir", (255, 255, 255))])
         cv2.imshow("camara", img)
         k = cv2.waitKey(1) & 0xFF
-        if k in (ord("f"), ord("F")):
+        if k in (ord("n"), ord("N")):
+            cam.release()                    # liberarla antes de buscar las demás
+            hay = [i for i, _, _ in buscar_camaras()]
+            if not hay:
+                print("No hay ninguna cámara que entregue imagen")
+                break
+            siguientes = [i for i in hay if i > cfg["camara"]]
+            cfg["camara"] = siguientes[0] if siguientes else hay[0]
+            print(f"Cámaras con imagen: {hay}. Mostrando la {cfg['camara']}")
+            cam = abrir_camara(cfg)
+        elif k in (ord("g"), ord("G")):
+            guardar_local(camara=cfg["camara"])
+            print(f"Listo: se usará la cámara {cfg['camara']} (guardado en {os.path.abspath(LOCAL)})")
+        elif k in (ord("f"), ord("F")):
             cv2.imwrite("camara.png", img)
             print("Foto guardada en", os.path.abspath("camara.png"))
         elif k in (ord("q"), ord("Q"), 27):
@@ -490,13 +537,14 @@ def main():
     ap.add_argument("--jugar", type=int, metavar="COL", help="ciclo a ciegas: toma y suelta en COL (1 a 7)")
     ap.add_argument("--rutina", metavar="NOMBRE", help="ejecuta una rutina: HOME, TOMAR_FICHA, COL1..COL7")
     ap.add_argument("--colores", action="store_true", help="lectura en vivo para ajustar colores (sin robot)")
-    ap.add_argument("--camara", action="store_true",
-                    help="vista en vivo para conectar y acomodar la cámara (sin robot ni calibración)")
+    ap.add_argument("--camara", nargs="?", type=int, const=-1, metavar="N",
+                    help="vista en vivo para elegir y acomodar la cámara (sin robot ni "
+                         "calibración); N = probar la cámara N")
     a = ap.parse_args()
-    cfg = json.load(open("config.json", encoding="utf-8"))
-    if a.camara:
+    cfg = cargar_config()
+    if a.camara is not None:
         try:
-            ver_camara(cfg)
+            ver_camara(cfg, None if a.camara < 0 else a.camara)
         except RuntimeError as e:
             print(e)
         return

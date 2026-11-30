@@ -1,7 +1,7 @@
 {
   "_nota": "Coordenadas en mm, marco de la BASE (origen en la mesa bajo el hombro, X alejandose de la pared, Y hacia arriba). Tablero con su borde a 180 mm de la cara de la pared (col 1 en x = 166; en el robot real manda la X del punto de soltar grabado en COL1). Estacion de toma entre la pared y el tablero. home, dispensador y columnas_soltar son INICIALES: solo los usa el modo --sim; en el robot real se usan los puntos ensenados con el pendant.",
   "puerto_serial": "COM7",
-  "camara": 0,
+  "camara": 1,
   "profundidad_minimax": 6,
   "empieza": "humano",
   "colores": {
@@ -105,5 +105,6 @@
     "exposicion": -6,
     "balance_blancos_K": 4500
   },
-  "confirmar_turno": true
+  "confirmar_turno": true,
+  "_nota_camara": "0 suele ser la camara de la laptop y 1 la webcam USB. Elige la tuya con: python orquestador.py --camara (N = siguiente, G = usar esta). Lo elegido se guarda en config_local.json, fuera de git."
 }
