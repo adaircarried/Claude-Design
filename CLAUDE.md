@@ -117,6 +117,21 @@ universitario de Control de Robots, con tres parciales evaluados.
 - Sin simulador ni PlatformIO en la nube: el firmware se verifica con stubs
   (`-Wall -Wextra -Werror`, core 2.x y 3.x) y los tests nativos.
 
+## Modelo vs robot real (30 nov 2026, medido en el robot)
+
+- Prueba A (q1 = 0 con nivel, q2 = -90): ficha a 227 mm de la pared y 212 de
+  la mesa; el modelo decia 255 / 212. La altura cuadra (L2 = 190 y H = 402
+  bien), pero L1 + (pared -> eje del hombro) mide 227, no 255.
+- Prueba B (q2 = -45): 345 / 252. El antebrazo quedo a ~52 grados bajo la
+  horizontal: el codo giro ~38 de los 45 mandados (relacion ~0.85).
+- Firmware preparado: `A2_TRANSMISSION_RATIO` en config.h (solo lo usa
+  motion.cpp; STATUS, protocolo y PC siguen en grados reales de la
+  articulacion) y `WS_R_MAX_MM` ahora se calcula de L1 + L2 - 10 (si quedaba
+  por encima de L1 + L2, la inversa aceptaba puntos inalcanzables). Los tests
+  de cinematica ya no dependen de L1 (probados con L1 de 192 a 220).
+- Pendiente: medir pared -> eje del hombro (para repartir los 227 entre L1 y
+  la pared) y confirmar la relacion con una prueba mas amplia y repetida.
+
 ## Pendientes para la U3
 
 - **La polea del codo patina en ciertas posiciones** (reportado el 30 oct).

@@ -53,6 +53,17 @@ static void test_fk_codo_90(void)
     TEST_ASSERT_FLOAT_WITHIN(TOL, LINK_L2_MM, p.y);
 }
 
+/* Puntos de prueba derivados de la geometria de config.h, para que los tests
+ * sigan valiendo si se corrigen L1/L2 al medir el robot. */
+static float r_medio(void) { return 0.5f * (kin_effective_r_min() + WS_R_MAX_MM); }
+
+/* El piso (WS_Y_MIN_MM) solo se puede probar si el brazo llega a el: con un
+ * L1 corto, el brazo estirado hacia abajo queda por encima del piso. */
+static bool piso_alcanzable(float x)
+{
+    return hypotf(x, WS_Y_MIN_MM - 5.0f) < WS_R_MAX_MM - SUPERVISOR_TOL_MM;
+}
+
 /* --- LA PRUEBA QUE MAS IMPORTA: ida y vuelta FK -> IK -> FK -------------
  * Barre el espacio de trabajo util y comprueba que resolver la inversa y
  * volver con la directa devuelve el mismo punto. Cubre a la vez los signos,
@@ -93,8 +104,8 @@ static void test_ik_roundtrip_codo_arriba(void)
 static void test_ik_dos_ramas_mismo_punto(void)
 {
     Joints_t up, down;
-    TEST_ASSERT_EQUAL(IK_OK, kin_inverse(150.0f, 100.0f, ELBOW_UP,   &up));
-    TEST_ASSERT_EQUAL(IK_OK, kin_inverse(150.0f, 100.0f, ELBOW_DOWN, &down));
+    TEST_ASSERT_EQUAL(IK_OK, kin_inverse(r_medio(), 0.0f, ELBOW_UP,   &up));
+    TEST_ASSERT_EQUAL(IK_OK, kin_inverse(r_medio(), 0.0f, ELBOW_DOWN, &down));
 
     Point_t pu = kin_forward(up.q1,   up.q2);
     Point_t pd = kin_forward(down.q1, down.q2);
@@ -128,10 +139,13 @@ static float altura_codo_sobre_recta(float x, float y, ElbowConfig_t e)
 
 static void test_codo_arriba_queda_fisicamente_arriba(void)
 {
-    const float objetivos[][2] = { {250.0f, 100.0f}, {200.0f, -50.0f},
-                                   {180.0f, 150.0f}, {300.0f,   0.0f} };
+    /* Radio y direccion (grados desde +X) de cada objetivo */
+    const float objetivos[][2] = { {r_medio(), 15.0f}, {r_medio(), -15.0f},
+                                   {0.9f * WS_R_MAX_MM, 0.0f},
+                                   {0.9f * WS_R_MAX_MM, -30.0f} };
     for (unsigned i = 0; i < sizeof(objetivos) / sizeof(objetivos[0]); ++i) {
-        const float x = objetivos[i][0], y = objetivos[i][1];
+        const float a = objetivos[i][1] * 3.14159265f / 180.0f;
+        const float x = objetivos[i][0] * cosf(a), y = objetivos[i][0] * sinf(a);
         TEST_ASSERT_TRUE(altura_codo_sobre_recta(x, y, ELBOW_UP)   > 1.0f);
         TEST_ASSERT_TRUE(altura_codo_sobre_recta(x, y, ELBOW_DOWN) < -1.0f);
     }
@@ -154,6 +168,10 @@ static void test_demasiado_cerca(void)
 static void test_por_debajo_de_la_mesa(void)
 {
     Joints_t j;
+    if (!piso_alcanzable(50.0f)) {                 /* el brazo no llega al piso */
+        TEST_ASSERT_TRUE(kin_inverse(50.0f, WS_Y_MIN_MM - 5.0f, ELBOW_DOWN, &j) != IK_OK);
+        return;
+    }
     TEST_ASSERT_EQUAL(IK_BELOW_TABLE, kin_inverse(50.0f, WS_Y_MIN_MM - 5.0f, ELBOW_DOWN, &j));
 }
 
@@ -202,17 +220,20 @@ static void test_codo_lejos_de_la_pared(void)
  * camino, solo en los extremos.) */
 static void test_recta_valida_en_extremos_falla_en_medio(void)
 {
-    /* Puntos hallados por busqueda exhaustiva en la rama q2 > 0 (codo abajo). */
-    Point_t a = { -20.0f, 160.0f };
-    Point_t b = {  60.0f, 150.0f };
+    /* Dos puntos a 5 mm por fuera del radio minimo, a -20 y -70 grados (hacia
+     * el tablero). La mitad de la cuerda queda a r0 * cos(25) < r_min. */
+    const float r0 = kin_effective_r_min() + 5.0f;
+    const float d2r = 3.14159265f / 180.0f;
+    Point_t a = { r0 * cosf(-20.0f * d2r), r0 * sinf(-20.0f * d2r) };
+    Point_t b = { r0 * cosf(-70.0f * d2r), r0 * sinf(-70.0f * d2r) };
 
     /* Los dos extremos, por separado, son perfectamente alcanzables */
-    TEST_ASSERT_EQUAL(IK_OK, kin_inverse(a.x, a.y, ELBOW_DOWN, NULL));
-    TEST_ASSERT_EQUAL(IK_OK, kin_inverse(b.x, b.y, ELBOW_DOWN, NULL));
+    TEST_ASSERT_EQUAL(IK_OK, kin_inverse(a.x, a.y, ELBOW_UP, NULL));
+    TEST_ASSERT_EQUAL(IK_OK, kin_inverse(b.x, b.y, ELBOW_UP, NULL));
 
     /* ...y sin embargo la recta entre ellos no lo es */
     Point_t fallo;
-    IkResult_t r = kin_validate_line(a, b, ELBOW_DOWN, 40, &fallo);
+    IkResult_t r = kin_validate_line(a, b, ELBOW_UP, 40, &fallo);
     TEST_ASSERT_TRUE(r != IK_OK);
 
     /* el punto que falla esta por dentro del alcance efectivo */
@@ -229,14 +250,18 @@ static void test_alcance_efectivo(void)
     const float rmin = kin_effective_r_min();
     const float rmax = kin_effective_r_max();
 
-    TEST_ASSERT_FLOAT_WITHIN(0.5f, 159.3f, rmin);               /* L1 220, L2 190 */
+    /* Ley de cosenos con q2 en su limite: 159.3 mm con L1 220, L2 190 */
+    const float c = cosf(A2_MAX_DEG * 3.14159265f / 180.0f);
+    const float esperado = sqrtf(LINK_L1_MM * LINK_L1_MM + LINK_L2_MM * LINK_L2_MM
+                                 + 2.0f * LINK_L1_MM * LINK_L2_MM * c);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, esperado, rmin);
     TEST_ASSERT_TRUE(rmin > fabsf(LINK_L1_MM - LINK_L2_MM));
     TEST_ASSERT_TRUE(rmax <= LINK_L1_MM + LINK_L2_MM);
     TEST_ASSERT_TRUE(rmax > rmin);
 
     /* Un punto entre el radio geometrico y el efectivo NO debe aceptarse */
     Joints_t j;
-    TEST_ASSERT_TRUE(kin_inverse(100.0f, 0.0f, ELBOW_DOWN, &j) != IK_OK);
+    TEST_ASSERT_TRUE(kin_inverse(rmin - 10.0f, 0.0f, ELBOW_DOWN, &j) != IK_OK);
 }
 
 static void test_recta_valida(void)
@@ -309,11 +334,13 @@ static void test_supervisor_tolera_un_micropaso_en_el_borde(void)
                                                SUPERVISOR_TOL_DEG));
 
     /* Espacio de trabajo: una decima de mm bajo la mesa */
+    if (piso_alcanzable(50.0f)) {
     TEST_ASSERT_EQUAL(IK_BELOW_TABLE, kin_point_in_workspace(50.0f, WS_Y_MIN_MM - 0.1f));
     TEST_ASSERT_EQUAL(IK_OK, kin_point_in_workspace_tol(50.0f, WS_Y_MIN_MM - 0.1f,
                                                         SUPERVISOR_TOL_MM));
     TEST_ASSERT_EQUAL(IK_BELOW_TABLE, kin_point_in_workspace_tol(50.0f, WS_Y_MIN_MM - 5.0f,
                                                                  SUPERVISOR_TOL_MM));
+    }
     /* Y el margen no lleva a la singularidad del brazo estirado */
     TEST_ASSERT_TRUE(WS_R_MAX_MM + SUPERVISOR_TOL_MM < LINK_L1_MM + LINK_L2_MM);
     TEST_ASSERT_TRUE(WS_R_MIN_MM - SUPERVISOR_TOL_MM > fabsf(LINK_L1_MM - LINK_L2_MM));
@@ -323,6 +350,7 @@ static void test_supervisor_tolera_un_micropaso_en_el_borde(void)
  * el brazo tras ir a y = WS_Y_MIN) y corre sobre el borde es valido. */
 static void test_movl_desde_un_borde_redondeado(void)
 {
+    if (!piso_alcanzable(80.0f)) return;     /* con este L1 no hay ese borde */
     const Point_t a = {  40.0f, WS_Y_MIN_MM - 0.05f };
     const Point_t b = {  80.0f, WS_Y_MIN_MM };
     TEST_ASSERT_TRUE(kin_validate_line(a, b, ELBOW_UP, 40, NULL) != IK_OK);

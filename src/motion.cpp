@@ -133,18 +133,38 @@ void motion_set_speed_pct(uint16_t pct)
     g_speed_pct = pct;
 }
 
+/* PASOS DEL MOTOR <-> GRADOS DE LA ARTICULACION
+ * FastAccelStepper cuenta pasos del MOTOR. En el codo, entre el reductor y la
+ * articulacion hay una transmision (A2_TRANSMISSION_RATIO): un grado del
+ * codo pide 1/ratio grados del motor. Estas dos funciones son el UNICO lugar
+ * donde se aplica; fuera de motion.cpp todo esta en grados de articulacion. */
+static float axis_steps_per_deg(uint8_t axis)
+{
+    return (axis == 2) ? STEPS_PER_DEG / A2_TRANSMISSION_RATIO : STEPS_PER_DEG;
+}
+
+static int32_t deg_to_motor(uint8_t axis, float deg)
+{
+    return (int32_t)lroundf(deg * axis_steps_per_deg(axis));
+}
+
+static float motor_to_deg(uint8_t axis, int32_t steps)
+{
+    return (float)steps / axis_steps_per_deg(axis);
+}
+
+/* Pasos "de articulacion" (grados x STEPS_PER_DEG), los que viajan en STATUS.
+ * Con ratio 1.0 son exactamente los pasos del motor. */
 void motion_get_steps(int32_t *s1, int32_t *s2)
 {
     if (s1) *s1 = g_a1 ? g_a1->getCurrentPosition() : 0;
-    if (s2) *s2 = g_a2 ? g_a2->getCurrentPosition() : 0;
+    if (s2) *s2 = g_a2 ? kin_deg_to_steps(motor_to_deg(2, g_a2->getCurrentPosition())) : 0;
 }
 
 void motion_get_joints(float *q1, float *q2)
 {
-    int32_t a, b;
-    motion_get_steps(&a, &b);
-    if (q1) *q1 = kin_steps_to_deg(a);
-    if (q2) *q2 = kin_steps_to_deg(b);
+    if (q1) *q1 = g_a1 ? motor_to_deg(1, g_a1->getCurrentPosition()) : 0.0f;
+    if (q2) *q2 = g_a2 ? motor_to_deg(2, g_a2->getCurrentPosition()) : 0.0f;
 }
 
 static uint32_t scale_speed(uint32_t base_hz, uint16_t pct)
@@ -281,8 +301,8 @@ static void line_tick(void)
             return;
         }
 
-        line_set_axis_speed(g_a1, kin_deg_to_steps(j.q1), dt_s);
-        line_set_axis_speed(g_a2, kin_deg_to_steps(j.q2), dt_s);
+        line_set_axis_speed(g_a1, deg_to_motor(1, j.q1), dt_s);
+        line_set_axis_speed(g_a2, deg_to_motor(2, j.q2), dt_s);
     }
     else if (!g_a1->isRunning() && !g_a2->isRunning()) {
         g_exec = EXEC_IDLE;
@@ -432,8 +452,8 @@ static void dispatch(const Setpoint_t *sp)
     case MOTION_SETZERO:
         /* Llega por la cola, asi que TaskMotion esta en EXEC_IDLE: ningun eje
          * se esta moviendo mientras se redefine su posicion. */
-        g_a1->setCurrentPosition(kin_deg_to_steps(sp->target_a));
-        g_a2->setCurrentPosition(kin_deg_to_steps(sp->target_b));
+        g_a1->setCurrentPosition(deg_to_motor(1, sp->target_a));
+        g_a2->setCurrentPosition(deg_to_motor(2, sp->target_b));
         sv_set_homed(true);
         if (sv_get_fault() == FAULT_NONE) sv_set_state(STATE_IDLE);
         report_printf("OK SETZERO q1=%.2f q2=%.2f\n", sp->target_a, sp->target_b);
@@ -446,10 +466,12 @@ static void dispatch(const Setpoint_t *sp)
         FastAccelStepper *st = motion_stepper(sp->axis_id);
         if (!st) { report_line("ERR AXIS"); sp_fail(ERR_MOTOR_INVALIDO); break; }
 
-        const float cur    = kin_steps_to_deg(st->getCurrentPosition());
+        /* motion_stepper() trata todo eje distinto de 1 como el 2. */
+        const uint8_t ax   = (sp->axis_id == 1) ? 1 : 2;
+        const float cur    = motor_to_deg(ax, st->getCurrentPosition());
         const float target = cur + sp->target_a;
-        const float lo = (sp->axis_id == 1) ? A1_MIN_DEG : A2_MIN_DEG;
-        const float hi = (sp->axis_id == 1) ? A1_MAX_DEG : A2_MAX_DEG;
+        const float lo = (ax == 1) ? A1_MIN_DEG : A2_MIN_DEG;
+        const float hi = (ax == 1) ? A1_MAX_DEG : A2_MAX_DEG;
 
         if (sv_is_homed() && (target < lo || target > hi)) {
             report_printf("ERR JOG_LIMIT destino=%.2f rango=[%.1f,%.1f]\n", target, lo, hi);
@@ -458,7 +480,7 @@ static void dispatch(const Setpoint_t *sp)
         }
         st->setSpeedInHz(JOG_SPEED_HZ);
         st->setAcceleration(JOG_ACCEL);
-        st->moveTo(kin_deg_to_steps(target));
+        st->moveTo(deg_to_motor(ax, target));
         g_exec = EXEC_POINT;
         sv_set_state(STATE_MOVING);
         break;
@@ -492,8 +514,8 @@ static void dispatch(const Setpoint_t *sp)
                 break;
             }
         }
-        if (!start_movj_steps(kin_deg_to_steps(sp->target_a),
-                              kin_deg_to_steps(sp->target_b), sp->speed_pct))
+        if (!start_movj_steps(deg_to_motor(1, sp->target_a),
+                              deg_to_motor(2, sp->target_b), sp->speed_pct))
             sp_done();                       /* ya estaba en el destino */
         break;
     }

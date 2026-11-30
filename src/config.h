@@ -53,6 +53,17 @@
 #define STEPS_PER_DEG           (STEPS_PER_JOINT_REV / 360.0f)                     /* 44.4444 */
 #define DEG_PER_STEP            (1.0f / STEPS_PER_DEG)                             /* 0.0225 deg */
 
+/* TRANSMISION DEL CODO (30 nov). Grados que gira la ARTICULACION del codo por
+ * cada grado que gira la salida del reductor de su motor. 1.0 = acople
+ * directo. Si la polea del motor y la del codo no son iguales (o la banda es
+ * por friccion), aqui va su relacion: d_motor / d_codo, o dientes_motor /
+ * dientes_codo. Medido: con 45 grados mandados el codo giro ~38 (0.85).
+ *
+ * Solo lo usa motion.cpp al hablar con FastAccelStepper. Todo lo demas
+ * (protocolo, STATUS, limites, cinematica, PC) sigue en grados reales de la
+ * articulacion: en STATUS los "pasos" del codo son grados x STEPS_PER_DEG. */
+#define A2_TRANSMISSION_RATIO   1.0f
+
 /* Backlash del reductor: 15 arcmin = 0.25 deg = ~11 micropasos.
  * ES EL FACTOR DOMINANTE DE PRECISION, no el micropaso:
  *   1 micropaso  -> 0.0225 deg -> 0.14 mm a 350 mm de alcance
@@ -98,7 +109,11 @@
  * pesima y velocidades articulares que se disparan). En el otro extremo
  * manda el limite de q2 (ver kin_effective_r_min). */
 #define WS_R_MIN_MM             60.0f
-#define WS_R_MAX_MM             400.0f
+/* Se calcula desde los eslabones: si se corrige L1 o L2, el radio maximo se
+ * corrige solo. Si quedara por encima de l1+l2, la inversa aceptaria puntos
+ * que el brazo no alcanza. Con 220 + 190 da 400 mm. */
+#define WS_R_MAX_MARGIN_MM      10.0f
+#define WS_R_MAX_MM             (LINK_L1_MM + LINK_L2_MM - WS_R_MAX_MARGIN_MM)
 
 /* Piso: el centro de la ficha no baja de 22 mm sobre la mesa
  * (y_base = 402 - 380 = 22 mm; la ficha mide 24 mm de diametro). */

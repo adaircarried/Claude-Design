@@ -40,8 +40,10 @@ class TestCinematica(unittest.TestCase):
     def test_fuera_de_alcance(self):
         with self.assertRaises(ValueError):
             K.inversa(K.L1_MM + K.L2_MM + 10, 0)
-        with self.assertRaises(ValueError):
-            K.inversa(10, 0)
+        # Mas cerca que |L1 - L2|: ni con el codo cerrado del todo
+        if abs(K.L1_MM - K.L2_MM) > 1:
+            with self.assertRaises(ValueError):
+                K.inversa(abs(K.L1_MM - K.L2_MM) / 2, 0)
 
 
 if __name__ == "__main__":
