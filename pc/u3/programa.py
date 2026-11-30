@@ -178,8 +178,9 @@ class Programa:
             self.log(f"{pref} ESPERA {paso['ESPERA']} ms")
             time.sleep(paso["ESPERA"] / 1000.0)
         elif "OPERADOR" in paso:
-            self.log(f"{pref} OPERADOR: {paso['OPERADOR']}")
-            self.operador(f"{paso['OPERADOR']} (Enter para seguir) ")
+            msg = self._nombre_punto(paso["OPERADOR"], par)
+            self.log(f"{pref} OPERADOR: {msg}")
+            self.operador(f"{msg} (Enter para seguir) ")
         elif "LLAMAR" in paso:
             self.ejecutar(paso["LLAMAR"], _nivel=nivel + 1, **par)
         else:

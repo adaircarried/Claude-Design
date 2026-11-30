@@ -11,6 +11,7 @@ from robot_adapter import RobotSimulado, RobotError
 
 CFG = json.load(open(os.path.join(AQUI, "..", "config.json"), encoding="utf-8"))
 PROG = json.load(open(os.path.join(AQUI, "..", "programas.json"), encoding="utf-8"))
+PROG_ARCHIVO = json.load(open(os.path.join(AQUI, "..", "programas.json"), encoding="utf-8"))
 PROG["pinza"] = {"abierta": 90, "cerrada": 40}      # el archivo trae 90/90 hasta calibrar la pinza
 
 
@@ -87,3 +88,15 @@ def test_reanuda_tras_una_pausa():
                       reanudar=lambda e: pausas.append(e) or True)
     assert ref[0].jugar() == "FIN"
     assert pausas == ["TOMA"]
+
+
+def test_modo_sin_pinza_pide_al_operador_y_no_usa_el_servo():
+    mensajes = []
+    robot = RobotSimulado(verbose=False)
+    p = PG.Programa(robot, PROG_ARCHIVO, PG.puntos_desde_config(CFG),
+                    PG.caja_tablero(CFG["tablero"]), log=lambda *a: None,
+                    operador=mensajes.append)
+    p.ejecutar("TOMAR_FICHA_MANUAL")
+    p.ejecutar("SOLTAR_EN_COLUMNA_MANUAL", n=6)
+    assert not any(h.startswith("PINZA") for h in robot.historial)
+    assert any("columna 6" in m for m in mensajes)

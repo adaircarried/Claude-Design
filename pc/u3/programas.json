@@ -31,6 +31,17 @@
     "JUGADA": [
       {"LLAMAR": "TOMAR_FICHA"},
       {"LLAMAR": "SOLTAR_EN_COLUMNA"}
+    ],
+    "TOMAR_FICHA_MANUAL": [
+      {"MOVJ": "toma", "dy": 30},
+      {"OPERADOR": "Sin pinza: el robot ya fue por la ficha"}
+    ],
+    "SOLTAR_EN_COLUMNA_MANUAL": [
+      {"MOVL": "col{n}", "dy": 30, "vel": 60},
+      {"MOVL": "col{n}"},
+      {"OPERADOR": "Sin pinza: suelta TU la ficha roja en la columna {n}"},
+      {"MOVL": "col{n}", "dy": 30},
+      {"MOVJ": "home"}
     ]
   }
 }

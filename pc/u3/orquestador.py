@@ -45,11 +45,14 @@ class Juego:
         self._antes_de_pausa = None
 
     # ------------------------------------------------ movimientos (subrutinas)
+    def _sub(self, cual, defecto):
+        return self.cfg.get("subrutinas_juego", {}).get(cual, defecto)
+
     def tomar_ficha(self):
-        self.prog.ejecutar("TOMAR_FICHA")
+        self.prog.ejecutar(self._sub("tomar", "TOMAR_FICHA"))
 
     def soltar_en(self, col):
-        self.prog.ejecutar("SOLTAR_EN_COLUMNA", n=col + 1)
+        self.prog.ejecutar(self._sub("soltar", "SOLTAR_EN_COLUMNA"), n=col + 1)
 
     # ------------------------------------------------ un paso de la máquina
     def paso(self):
