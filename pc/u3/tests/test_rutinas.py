@@ -48,8 +48,8 @@ def test_generar_columnas_desde_col1():
     p1 = r.pasos("COL1")[-1]
     via = RU.paso_punto("MOVL", 0, 0, 250.0, -100.0, 40)
     r.pasos("COL5").insert(0, via)
-    hechas = r.generar_columnas()
-    assert hechas == [f"COL{k}" for k in range(2, 8)]
+    hechas, fuera = r.generar_columnas()
+    assert hechas == [f"COL{k}" for k in range(2, 8)] and fuera == []
     for k in range(2, 8):
         pk = r.pasos(f"COL{k}")[-1]
         assert pk["x"] == pytest.approx(p1["x"] + 28 * (k - 1), abs=0.1)
@@ -111,6 +111,25 @@ def test_importa_los_puntos_del_sistema_anterior(tmp_path):
     assert r.faltantes() == ["COL2", "COL4", "COL5", "COL6", "COL7"]
     r.guardar()
     assert RU.Rutinas.cargar(str(tmp_path / "rutinas.json"), CFG).pasos("COL3")[0]["x"] == 105.0
+
+
+def test_columnas_fuera_de_alcance_no_se_generan():
+    """30 nov: tablero a 180 mm de la pared. COL1 grabada en (182.7, -192.4)
+    -> COL7 en x = 350.7 quedaria a 400 mm del hombro (maximo 377)."""
+    r = nuevas()
+    r.pasos("COL1")[-1].update(x=182.7, y=-192.4)
+    r.pasos("COL7").append(RU.paso_punto("MOVL", 0, 0, 1.0, 1.0, 15, generado=True))
+    hechas, fuera = r.generar_columnas()
+    assert hechas == ["COL2", "COL3", "COL4", "COL5", "COL6"]
+    assert len(fuera) == 1 and fuera[0].startswith("COL7") and "400 mm" in fuera[0]
+    assert r.indice_final(r.pasos("COL7")) is None or not r.pasos("COL7")[-1].get("generado")
+
+
+def test_la_caja_sigue_a_col1_grabada():
+    r = nuevas()
+    r.pasos("COL1")[-1].update(x=182.7, y=-192.4)
+    assert r.caja["x_min"] == pytest.approx(182.7 - 21.0)
+    assert r.tablero()["x_col1"] == pytest.approx(182.7)
 
 
 def test_caja_del_tablero():

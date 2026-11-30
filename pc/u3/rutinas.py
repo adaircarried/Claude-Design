@@ -119,8 +119,28 @@ class Rutinas:
         self.ruta = ruta
         self.config = config or {}
         tab = self.config.get("tablero")
-        self.caja = caja_tablero(tab) if tab else None
+        self._caja_config = caja_tablero(tab) if tab else None
         self.paso_col = tab.get("paso_col", 28.0) if tab else 28.0
+
+    @property
+    def caja(self) -> dict | None:
+        """La caja del tablero. Si ya hay punto de soltar en COL1, su X ES el
+        centro de la columna 1 (el operador puso ahí la ficha), así que manda
+        sobre config.json, que puede no estar al día si se movió el tablero."""
+        tab = self.tablero()
+        return caja_tablero(tab) if tab else None
+
+    def tablero(self) -> dict | None:
+        """config["tablero"] con x_col1 tomado de COL1 si ya se grabó."""
+        tab = self.config.get("tablero")
+        if not tab:
+            return None
+        tab = dict(tab)
+        pasos = self.datos["rutinas"].get("COL1", [])
+        i = self.indice_final(pasos)
+        if i is not None:
+            tab["x_col1"] = pasos[i]["x"]          # x es igual en hombro y base
+        return tab
 
     # ---------------------------------------------------------- archivo
     @classmethod
@@ -217,29 +237,40 @@ class Rutinas:
         return [n for n in NOMBRES if any(p.get("generado") for p in self.pasos(n))]
 
     # ---------------------------------------------------------- edición
-    def generar_columnas(self) -> list[str]:
-        """Calcula el punto de soltar de COL2..COL7 desde el de COL1."""
+    def generar_columnas(self) -> tuple[list[str], list[str]]:
+        """Calcula el punto de soltar de COL2..COL7 desde el de COL1.
+        Devuelve (calculadas, fuera_de_alcance). Una columna fuera de alcance
+        no se calcula; si tenía un punto calculado antes, se le quita."""
         base = self.pasos("COL1")
         i = self.indice_final(base)
         if i is None:
             raise ErrorRutina("Primero graba en COL1 el punto de soltar (5 mm sobre el embudo)")
         p1 = base[i]
-        hechas = []
+        hechas, fuera = [], []
         for k in range(2, COLUMNAS + 1):
             x, y = p1["x"] + self.paso_col * (k - 1), p1["y"]
-            try:
-                q1, q2 = K.inversa(x, y)
-            except ValueError as e:
-                raise ErrorRutina(f"COL{k} quedaría fuera del alcance: {e}") from None
-            nuevo = paso_punto(p1["tipo"], q1, q2, x, y, p1["vel"], generado=True)
             pasos = self.pasos(f"COL{k}")
             j = self.indice_final(pasos)
+            # El punto de soltar y el de llegada (30 mm arriba) deben caber en
+            # el radio que acepta el firmware, no solo en L1 + L2.
+            r = max(math.hypot(x, y), math.hypot(x, y + ALTURA_APROX_MM))
+            try:
+                if r > K.R_MAX_MM:
+                    raise ValueError
+                q1, q2 = K.inversa(x, y)
+            except ValueError:
+                fuera.append(f"COL{k} (x = {x:.1f}: {r:.0f} mm del hombro, "
+                             f"máximo {K.R_MAX_MM:.0f})")
+                if j is not None and pasos[j].get("generado"):
+                    del pasos[j]
+                continue
+            nuevo = paso_punto(p1["tipo"], q1, q2, x, y, p1["vel"], generado=True)
             if j is None:
                 pasos.append(nuevo)
             else:
                 pasos[j] = nuevo
             hechas.append(f"COL{k}")
-        return hechas
+        return hechas, fuera
 
     # ---------------------------------------------------------- ejecución
     def ejecutar(self, nombre: str, robot, log=print, operador=input):

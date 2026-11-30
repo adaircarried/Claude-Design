@@ -1,5 +1,5 @@
 {
-  "_nota": "Coordenadas en mm, marco de la BASE (origen en la mesa bajo el hombro, X alejandose de la pared, Y hacia arriba). Tablero con su borde a 140 mm de la cara de la pared (col 1 en x = 126). Estacion de toma entre la pared y el tablero. home, dispensador y columnas_soltar son INICIALES: solo los usa el modo --sim; en el robot real se usan los puntos ensenados con el pendant.",
+  "_nota": "Coordenadas en mm, marco de la BASE (origen en la mesa bajo el hombro, X alejandose de la pared, Y hacia arriba). Tablero con su borde a 180 mm de la cara de la pared (col 1 en x = 166; en el robot real manda la X del punto de soltar grabado en COL1). Estacion de toma entre la pared y el tablero. home, dispensador y columnas_soltar son INICIALES: solo los usa el modo --sim; en el robot real se usan los puntos ensenados con el pendant.",
   "puerto_serial": "COM7",
   "camara": 0,
   "profundidad_minimax": 6,
@@ -9,7 +9,7 @@
     "robot": "rojo"
   },
   "tablero": {
-    "x_col1": 126.0,
+    "x_col1": 166.0,
     "y_fila1": 30.0,
     "paso_col": 28.0,
     "paso_fila": 24.0

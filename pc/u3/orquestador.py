@@ -143,11 +143,20 @@ def lector_simulado(juego_ref, auto_humano=None):
     return leer
 
 
+def tablero_real(cfg) -> dict:
+    """Geometría del tablero para la visión: la de config.json, pero con la
+    columna 1 donde se grabó COL1 (si ya se grabó), por si el tablero se movió."""
+    try:
+        return Rutinas.cargar(config=cfg).tablero() or cfg["tablero"]
+    except (ErrorRutina, OSError, ValueError):
+        return cfg["tablero"]
+
+
 def lector_camara(cfg):
     import cv2
     import vision as vi
     cal = vi.Calibracion.cargar("calibracion.json")
-    geo = vi.GeometriaTablero(**cfg["tablero"])
+    geo = vi.GeometriaTablero(**tablero_real(cfg))
     col = vi.Colores(humano=cfg["colores"]["humano"], robot=cfg["colores"]["robot"])
     cam = abrir_camara(cfg)
     est = vi.LectorEstable(n=8)
@@ -262,7 +271,7 @@ def ver_colores(cfg):
     import cv2
     import vision as vi
     cal = vi.Calibracion.cargar("calibracion.json")
-    geo = vi.GeometriaTablero(**cfg["tablero"])
+    geo = vi.GeometriaTablero(**tablero_real(cfg))
     col = vi.Colores(humano=cfg["colores"]["humano"], robot=cfg["colores"]["robot"])
     cam = abrir_camara(cfg)
     print("C = imprimir H/S/V de cada celda (fila de arriba primero), Q = salir")

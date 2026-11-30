@@ -871,14 +871,18 @@ class Pendant:
                 "se reemplaza; sus puntos de paso se conservan. ¿Continuar?", parent=self.raiz):
             return
         try:
-            hechas = self.rut.generar_columnas()
+            hechas, fuera = self.rut.generar_columnas()
         except RU.ErrorRutina as e:
             self.log(f"✗ {e}", "err")
             return
         self._guardar_rutinas()
         self._refrescar_rutina()
-        self.log(f"✓ Calculadas: {', '.join(hechas)}. Valida cada una: Ir al paso, ajusta con jog "
-                 f"y Re-grabar.", "ok")
+        if hechas:
+            self.log(f"✓ Calculadas: {', '.join(hechas)}. Valida cada una: Ir al paso, ajusta "
+                     f"con jog y Re-grabar.", "ok")
+        for f in fuera:
+            self.log(f"✗ {f}: el brazo no llega. Acerca el tablero a la pared o súbelo, "
+                     f"y vuelve a grabar COL1.", "err")
 
     def _cambiar_sin_pinza(self):
         self.rut.datos["sin_pinza"] = bool(self.var_sin_pinza.get())
