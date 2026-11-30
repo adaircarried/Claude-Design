@@ -24,3 +24,14 @@ def test_pausa_si_aparece_ficha_imposible():
         return t
     j = oq.Juego(cfg, RobotSimulado(verbose=False), leer, log=lambda *a: None)
     assert j.jugar() == "PAUSA"
+
+
+def test_puntos_de_calibracion_alcanzables():
+    """30 nov: con L1 = 192 el punto (235, 90) de la rejilla vieja quedaba a
+    391 mm del hombro. Los de config.json deben caber en el alcance."""
+    import pytest
+    import orquestador as o
+    ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.json")
+    o.revisar_puntos_calibracion(json.load(open(ruta, encoding="utf-8"))["puntos_calibracion"])
+    with pytest.raises(o.ErrorRutina, match="391 mm"):
+        o.revisar_puntos_calibracion([[235, 90], [160, 130], [205, 130], [245, 130]])

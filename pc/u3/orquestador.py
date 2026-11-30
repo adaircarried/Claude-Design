@@ -226,6 +226,25 @@ def abrir_camara(cfg):
     return cam
 
 
+def revisar_puntos_calibracion(puntos):
+    """Antes de mover nada: cada punto (marco de la BASE) debe caber en el
+    alcance que acepta el firmware. Así un punto imposible se avisa aquí y no
+    a media calibración, con el robot ya en movimiento."""
+    import math
+    import cinematica as K
+    malos = []
+    for x, y in puntos:
+        xs, ys = K.base_a_hombro(x, y)
+        r = math.hypot(xs, ys)
+        if not K.R_MIN_EFECTIVO_MM <= r <= K.R_MAX_MM or ys < K.Y_MIN_MM or x < K.X_MIN_MM:
+            malos.append(f"({x}, {y}) a {r:.0f} mm del hombro")
+    if malos:
+        raise ErrorRutina("Puntos de calibración fuera de alcance (máximo "
+                          f"{K.R_MAX_MM:.0f} mm): {', '.join(malos)}. Corrígelos en config.json")
+    if len(puntos) < 4:
+        raise ErrorRutina("La calibración necesita al menos 4 puntos")
+
+
 def calibrar(cfg, robot):
     """Mueve la pinza a puntos conocidos y calcula H con el ArUco de la pinza.
 
@@ -237,6 +256,7 @@ def calibrar(cfg, robot):
         desfase giraría con ella, deformando la homografía. Lo más fácil: pegar
         el marcador en una tarjeta redonda que la pinza sujete como una ficha.
     """
+    revisar_puntos_calibracion(cfg["puntos_calibracion"])
     input("Retira el tablero, pon la tarjeta con el ArUco en la pinza y presiona Enter ")
     import vision as vi
     cam = abrir_camara(cfg)
