@@ -31,8 +31,7 @@ extern QueueHandle_t motionEventQueue;
 void motion_init(void);
 void TaskMotion(void *pv);
 
-/* Acceso a los objetos de FastAccelStepper. Lo usa homing.cpp, que necesita
- * control directo de bajo nivel durante el referenciado. axis = 1 o 2. */
+/* El objeto de FastAccelStepper de cada eje (lo usa el JOG). axis = 1 o 2. */
 FastAccelStepper *motion_stepper(uint8_t axis);
 
 /* Posicion actual. La fuente de verdad son los MICROPASOS; los grados son una
@@ -40,8 +39,8 @@ FastAccelStepper *motion_stepper(uint8_t axis);
 void motion_get_steps(int32_t *s1, int32_t *s2);
 void motion_get_joints(float *q1, float *q2);
 
-/* Velocidad global, 1..100 %. Afecta a MOVJ y MOVL, no al JOG ni al homing,
- * que son siempre lentos a proposito. */
+/* Velocidad global, 1..100 %. Afecta a MOVJ y MOVL, no al JOG, que es
+ * siempre lento a proposito. */
 void     motion_set_speed_pct(uint16_t pct);
 uint16_t motion_get_speed_pct(void);
 

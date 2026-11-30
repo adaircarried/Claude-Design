@@ -257,23 +257,6 @@ class Robot:
         """Mueve la pinza y espera el DONE (ErrorRobot si la rechaza)."""
         self.esperar_fin(self.pinza(grados, espera_ms, avisar=True), timeout)
 
-    def ir_xy(self, x_mm: float, y_mm: float, vel: int = 30, lineal: bool = True,
-              timeout: float = 30.0) -> None:
-        """Lleva la ficha a (X, Y), en el marco del HOMBRO, y espera el DONE.
-        lineal=True -> MOVL (recta); False -> MOVJ con la cinematica de la PC."""
-        if lineal:
-            seq = self.movl(x_mm, y_mm, vel=vel, avisar=True)
-        else:
-            from cinematica import inversa
-            q1, q2 = inversa(x_mm, y_mm)
-            seq = self.movj(q1, q2, vel=vel, avisar=True)
-        self.esperar_fin(seq, timeout)
-
-    def reset(self) -> None:
-        """Sale de un fallo (CLEAR). Tras el paro de emergencia solo funciona
-        con el hongo ya liberado; si no, ErrorRobot(PARO_EMERGENCIA)."""
-        self.limpiar()
-
     def esperar_fin(self, seq: int, timeout: float = 30.0, latido: bool = True) -> None:
         """Espera el DONE de una orden enviada con avisar=True.
 

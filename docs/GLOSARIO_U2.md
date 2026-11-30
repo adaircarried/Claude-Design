@@ -554,16 +554,16 @@ El control con el que se mueve un robot industrial a mano para **enseñarle**
 posiciones. El tuyo es `pc/pendant.py`.
 
 **Punto enseñado**
-Una posición que llevaste a mano con el jog y guardaste con un nombre. Se
-guarda en `pc/puntos.json`.
+Una posición que llevaste a mano con el jog y guardaste. En la U3 cada punto
+vive dentro de su rutina (`pc/u3/rutinas.json`), en el panel Rutinas.
 
 **SETZERO (cero enseñado)**
 Decirle al robot "la pose en la que estás ahora es la referencia". Reemplaza
 al homing, porque el robot no tiene finales de carrera.
 
 **Homing** (referenciado)
-Buscar automáticamente una posición de referencia con sensores. Está en el
-código, pero no se usa porque no hay finales de carrera.
+Buscar automáticamente una posición de referencia con sensores. Se retiró
+del firmware en la U3 porque el robot no tiene finales de carrera.
 
 ---
 

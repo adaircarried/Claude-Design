@@ -21,9 +21,8 @@ universitario de Control de Robots, con tres parciales evaluados.
   extremo compilando el firmware real contra un simulador del hardware
   (35 casos) y manejando el pendant en una pantalla virtual. La consola de
   texto ya se probo en el robot real; el pendant, en la fase 4 del 30 oct.
-- **Parcial 3** (30 nov 2026) — vision, pinza SG90, logica de juego. Reutiliza
-  `kinematics.cpp`. La API de poses en NVS ya esta en `persistence.h`;
-  `MOTION_GRIPPER` ya esta en el enum.
+- **Parcial 3** (30 nov 2026) — vision, pinza SG90, paro de emergencia y
+  logica de juego. Ver la seccion "U3" abajo.
 
 ## Plan del Parcial 2 (acordado el 4 oct 2026)
 
@@ -98,7 +97,11 @@ universitario de Control de Robots, con tres parciales evaluados.
   sale con el hongo liberado + CLEAR. Fallo `FAULT_EMERGENCY` (9).
 - ELBOW_UP ya es la solucion de "codo lejos de la pared" para todo punto
   bajo el hombro (test `test_codo_lejos_de_la_pared`).
-- Sin finales de carrera: se sigue con SETZERO (pose q1 = 0, q2 = -90).
+- Sin finales de carrera: se sigue con SETZERO (pose q1 = 0, q2 = -90). En la
+  limpieza del 30 nov se RETIRARON del firmware el homing con interruptores
+  (homing.cpp), el comando TEST, los pines 16/17, la API de poses en NVS y
+  funciones sin uso (~550 lineas). Los codigos de fallo 1 y 2 y el estado
+  REFERENCIANDO quedan reservados: viajan por numero en STATUS.
 - Tablero a 140 mm de la pared (col 1 en x = 126, col 7 en x = 294, marco de la
   base); estacion de toma entre la pared y el tablero (x ~ 70, y ~ 199).
 - Rutinas FIJAS en `pc/u3/rutinas.json` (`rutinas.py`), editadas en el panel
@@ -174,9 +177,9 @@ cd pc && python -m unittest test_protocolo  # tests del lado de la PC
 ## Hardware
 
 ESP32 DevKit V1 · 2 × NEMA 17 con reductor 5:1 · 2 × TB6600 a 1/16 ·
-2 finales de carrera NC · 44.444 micropasos/grado · l1=200 mm, l2=150 mm.
+sin finales de carrera · 44.444 micropasos/grado · l1=220 mm, l2=190 mm.
 
-Pines: PUL 25/32, DIR 26/33, ENA 27 (activo bajo), finales 16/17, servo 13 (P3).
+Pines: PUL 25/32, DIR 26/33, ENA 27 (activo bajo), servo 13, hongo de paro 18.
 
 Cableado: PUL-, DIR- y ENA- de los TB6600 al GND del ESP32 (regreso de la
 senal). El negativo de la fuente de 24 V NO se une al GND del ESP32: las
@@ -189,8 +192,7 @@ vuelta exacto de la salida del reductor).
 Están agrupadas y marcadas en `config.h`:
 
 - `A1_MIN_DEG`, `A1_MAX_DEG`, `A2_MIN_DEG`, `A2_MAX_DEG` — límites reales
-- `A1_HOMING_DIR`, `A2_HOMING_DIR` — hacia dónde está cada final de carrera
-- `A1_HOME_DEG`, `A2_HOME_DEG` — ángulo asignado al tocar el switch
+- `ZERO_POSE_Q1_DEG`, `ZERO_POSE_Q2_DEG` — la pose de referencia de SETZERO
 - `WS_Y_MIN_MM` — altura de la mesa
 - `A1_DIR_HIGH_COUNTS_UP`, `A2_DIR_HIGH_COUNTS_UP` — sentido de giro
 

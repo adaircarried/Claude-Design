@@ -64,16 +64,11 @@ static void print_banner(void)
                   (double)A2_MIN_DEG, (double)A2_MAX_DEG);
     report_line("-----------------------------------------------------");
     report_line(" Los drivers arrancan LIBRES. Secuencia de arranque:");
-    if (HOMING_MODE == HOMING_SWITCHES) {
-        report_line("   1) ENABLE     energiza los motores");
-        report_line("   2) HOME       referencia (el codo va primero)");
-    } else {
-        report_line("   1) lleva el brazo a la pose de referencia");
-        report_printf("      (q1=%.0f, q2=%.0f: brazo horizontal, antebrazo colgando)\n",
-                      (double)ZERO_POSE_Q1_DEG, (double)ZERO_POSE_Q2_DEG);
-        report_line("   2) ENABLE     energiza: los motores sostienen la pose");
-        report_line("   3) SETZERO    esa pose pasa a ser la referencia");
-    }
+    report_line("   1) lleva el brazo a la pose de referencia");
+    report_printf("      (q1=%.0f, q2=%.0f: brazo horizontal, antebrazo colgando)\n",
+                  (double)ZERO_POSE_Q1_DEG, (double)ZERO_POSE_Q2_DEG);
+    report_line("   2) ENABLE     energiza: los motores sostienen la pose");
+    report_line("   3) SETZERO    esa pose pasa a ser la referencia");
     report_line("   despues ya puedes usar MOVJ / MOVL. JOG funciona sin referencia.");
     report_line(" Protocolo binario U2: 115200 8E1. La primera trama valida");
     report_line(" apaga este texto; MODE_TEXT o un reinicio lo regresan.");
@@ -134,11 +129,9 @@ void setup(void)
     sv_set_state(STATE_UNHOMED);
     print_banner();
 
-    /* El robot NO hace home solo al arrancar, a proposito. Si el brazo quedo
-     * en una pose comprometida (apoyado en el tablero, contra un tope), un
-     * homing automatico al energizar empujaria contra el obstaculo antes de
-     * que nadie pueda reaccionar. El operador energiza y referencia cuando
-     * ha comprobado que el camino esta libre. */
+    /* El robot NO energiza los motores ni se mueve solo al arrancar, a
+     * proposito: el operador lo lleva a la pose de referencia, comprueba que
+     * el camino esta libre y entonces hace ENABLE y SETZERO. */
 }
 
 /* ---------------------------------------------------------------------------

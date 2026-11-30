@@ -274,14 +274,6 @@ static void test_limites_articulares(void)
     TEST_ASSERT_FALSE(kin_joints_in_limits(0.0f, A2_MAX_DEG + 1.0f));
 }
 
-/* --- La pose de home debe ser alcanzable y estar dentro del espacio ----- */
-static void test_pose_de_home_es_valida(void)
-{
-    TEST_ASSERT_TRUE(kin_joints_in_limits(A1_HOME_DEG, A2_HOME_DEG));
-    Point_t p = kin_forward(A1_HOME_DEG, A2_HOME_DEG);
-    TEST_ASSERT_EQUAL(IK_OK, kin_point_in_workspace(p.x, p.y));
-}
-
 /* --- La pose de referencia del cero enseñado debe ser usable ------------
  * SETZERO sin argumentos asigna ZERO_POSE_*. Si esa pose cayera fuera de los
  * limites o del espacio de trabajo, el supervisor dispararia un fallo en
@@ -392,7 +384,6 @@ int main(int, char **)
     RUN_TEST(test_recta_valida);
     RUN_TEST(test_conversion_pasos);
     RUN_TEST(test_limites_articulares);
-    RUN_TEST(test_pose_de_home_es_valida);
     RUN_TEST(test_pose_de_referencia_es_valida);
     RUN_TEST(test_supervisor_tolera_un_micropaso_en_el_borde);
     RUN_TEST(test_movl_desde_un_borde_redondeado);

@@ -17,8 +17,8 @@
  * ===========================================================================
  * Restricciones respetadas:
  *   - GPIO 6..11  -> conectados a la flash SPI, INUTILIZABLES.
- *   - GPIO 34..39 -> solo entrada, SIN pull-up interno (no sirven para finales
- *                    de carrera con pull-up, por eso usamos 16 y 17).
+ *   - GPIO 34..39 -> solo entrada, SIN pull-up interno (no sirven para el
+ *                    hongo de paro, que usa el pull-up interno).
  *   - GPIO 0,2,12,15 -> pines de arranque (strapping). GPIO 12 es el mas
  *                    peligroso: si esta en alto al arrancar, el ESP32 fija el
  *                    voltaje de la flash en 1.8 V y no bootea. Ninguno se usa.
@@ -29,21 +29,10 @@
 #define PIN_A2_PUL          32      /* Motor 2 (codo)   - pulso            */
 #define PIN_A2_DIR          33      /* Motor 2 (codo)   - direccion        */
 #define PIN_ENABLE          27      /* ENA compartido, ACTIVO EN BAJO      */
-#define PIN_LIMIT_A1        16      /* Final de carrera eje 1 (pull-up)    */
-#define PIN_LIMIT_A2        17      /* Final de carrera eje 2 (pull-up)    */
 #define PIN_GRIPPER_SERVO   13      /* SG90 de la pinza (U3), via 330 ohm   */
 #define PIN_ESTOP           18      /* Hongo de paro, contacto NC a GND (U3).
                                        Los candidatos 27/32/33 ya estaban
                                        ocupados por ENA y el codo.          */
-
-/* Finales de carrera NORMALMENTE CERRADOS (NC), cableados GPIO -- GND con
- * pull-up interno activo:
- *      sin accionar -> contacto cerrado -> el pin ve GND       -> LOW
- *      accionado    -> contacto abierto -> el pull-up lo sube  -> HIGH
- * Es el cableado a prueba de fallos: un cable cortado se lee como "accionado"
- * y detiene el movimiento en vez de dejar que el eje se estrelle.
- * VERIFICA ESTO CON MULTIMETRO ANTES DEL PRIMER HOMING (ver README). */
-#define LIMIT_ACTIVE_LEVEL  1       /* 1 = HIGH significa accionado */
 
 /* ===========================================================================
  * 2. RESOLUCION DE LA TRANSMISION
@@ -161,7 +150,7 @@
  *                   = 0.94 rev/s de articulacion
  *                   = 56 RPM en el eje del motor  (muy holgado para un NEMA17)
  * El limite real no es el motor: es el par disponible contra la gravedad y la
- * inercia del brazo. Empieza bajo y sube midiendo con el comando TEST.
+ * inercia del brazo. Los valores de abajo se eligieron en el banco.
  * -------------------------------------------------------------------------*/
 #define AXIS_MAX_SPEED_HZ       1600U   /* a SPEED 100 = 36 grados/s. Elegido en
                                            banco el 30 oct: ambos ejes llegaron
@@ -183,28 +172,17 @@
                                         /* de empezar a moverse                */
 
 /* ===========================================================================
- * 6. REFERENCIADO (HOMING)
+ * 6. REFERENCIA (CERO ENSEÑADO)
  * ===========================================================================
- * Dos modos, elegidos con HOMING_MODE:
+ * El brazo no tiene finales de carrera. El cero se ENSEÑA: se lleva el brazo a
+ * una pose de referencia conocida (marcas o una escuadra), se energiza y el
+ * comando SETZERO le asigna esos angulos.
  *
- *  HOMING_TAUGHT_ZERO  (el que se usa ahora: el brazo NO tiene finales de
- *    carrera). El cero se ENSEÑA: se lleva el brazo a una pose de referencia
- *    conocida (marcas o una pieza impresa que lo calza), se energiza y el
- *    comando SETZERO le asigna esos angulos. El supervisor deja de vigilar
- *    los GPIO 16 y 17, que quedarian flotando y se leerian como "pisado".
- *
- *    El cero no necesita ser EXACTO, solo REPETIBLE: los puntos enseñados se
- *    graban con el mismo desvio y vuelven a caer donde deben. Hay que hacerlo
- *    en cada encendido (sin corriente el brazo cae y la posicion se pierde),
- *    y los pasos perdidos no se detectan: no hay contra que compararlos.
- *
- *  HOMING_SWITCHES  rutina de dos pasadas contra finales de carrera (HOME).
- *    Se conserva por si se montan los switches mas adelante.
+ * El cero no necesita ser EXACTO, solo REPETIBLE: los puntos enseñados se
+ * graban con el mismo desvio y vuelven a caer donde deben. Hay que hacerlo en
+ * cada encendido (sin corriente el brazo cae y la posicion se pierde), y los
+ * pasos perdidos no se detectan: no hay contra que compararlos.
  * -------------------------------------------------------------------------*/
-#define HOMING_SWITCHES         0
-#define HOMING_TAUGHT_ZERO      1
-#define HOMING_MODE             HOMING_TAUGHT_ZERO
-
 /* Pose de referencia que asigna SETZERO sin argumentos.
  * Brazo horizontal (q1 = 0) y antebrazo colgando en vertical (q2 = -90):
  *   - se alinea facil: el brazo con un nivel o una escuadra, y el antebrazo
@@ -216,36 +194,6 @@
  * AJUSTAR si la pieza de referencia impresa calza el brazo en otra pose. */
 #define ZERO_POSE_Q1_DEG        (0.0f)
 #define ZERO_POSE_Q2_DEG        (-90.0f)
-
-/* --- Parametros del modo HOMING_SWITCHES ---------------------------------
- * Rutina de dos pasadas: aproximacion rapida, retroceso, aproximacion lenta.
- * La segunda pasada es la que fija el cero: a baja velocidad la dispersion del
- * microswitch mecanico baja de ~0.3 mm a ~0.02 mm.
- * -------------------------------------------------------------------------*/
-#define HOMING_FAST_HZ          600U
-#define HOMING_SLOW_HZ          150U
-#define HOMING_ACCEL            3000U
-#define HOMING_BACKOFF_DEG      5.0f    /* retroceso entre pasadas */
-#define HOMING_MAX_TRAVEL_DEG   200.0f  /* si recorre mas que esto sin tocar el
-                                           switch -> fallo. Sin esto, un switch
-                                           mal cableado hace que el eje empuje
-                                           contra el tope mecanico hasta que
-                                           algo se rompe. */
-#define HOMING_DEBOUNCE_READS   3       /* lecturas consecutivas para validar */
-#define HOMING_POLL_MS          2
-
-/* Direccion de busqueda del cero: -1 hacia angulos negativos, +1 positivos. */
-#define A1_HOMING_DIR           (-1)
-#define A2_HOMING_DIR           ( 1)
-
-/* Angulo que se asigna al eje en el instante en que toca su final de carrera.
- * Con estos valores el brazo queda plegado y apuntando hacia abajo al hacer
- * home, que es la pose segura de arranque. */
-#define A1_HOME_DEG             (-90.0f)
-#define A2_HOME_DEG             ( 135.0f)
-
-/* El eje 2 (codo) hace home PRIMERO para que el brazo se pliegue antes de que
- * el hombro barra el espacio de trabajo y se lleve algo por delante. */
 
 /* ===========================================================================
  * 6b. SOSTENIMIENTO CON PULSOS

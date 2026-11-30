@@ -101,7 +101,6 @@ class RobotSimulado:
     def __init__(self, verbose=True):
         self.v = verbose
         self.q = (0.0, -90.0)                 # pose de referencia (SETZERO)
-        self.grados_pinza = None
         self.historial = []
 
     def _p(self, txt):
@@ -121,7 +120,6 @@ class RobotSimulado:
         self._p(f"MOVL ({x:.1f}, {y:.1f}) mm")
 
     def pinza(self, grados):
-        self.grados_pinza = grados
         self._p(f"PINZA {grados}")
 
     def articulaciones(self):

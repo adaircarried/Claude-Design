@@ -3,10 +3,12 @@
 Firmware del controlador para un manipulador planar de dos grados de libertad
 que juega Conecta 4 contra un oponente humano. Materia **Control de Robots**.
 
-- **Parcial 1** (entrega actual): control step/dir, tres modos de movimiento,
-  homing, consola serial y telemetría.
-- **Parcial 2**: protocolo serial binario con CRC. Reemplaza `comms.cpp`.
-- **Parcial 3**: visión, pinza y lógica de juego. Reutiliza `kinematics.cpp`.
+- **Parcial 1**: control step/dir, tres modos de movimiento, cero enseñado
+  (`SETZERO`), consola serial y telemetría.
+- **Parcial 2**: protocolo serial binario con CRC (`proto.cpp`, `pc/`).
+- **Parcial 3**: pinza, paro de emergencia, visión y lógica de juego
+  (`pc/u3/`, ver `pc/u3/LEEME.md`). El brazo no tiene finales de carrera: el
+  *homing* con interruptores y el comando `TEST` se retiraron del firmware.
 
 ---
 
@@ -132,38 +134,6 @@ dan unos pocos ohmios entre sí; entre bobinas distintas, circuito abierto.
 > bobina abierta genera un pico inductivo que destruye la etapa de salida del
 > TB6600. Apaga la fuente de 24 V, espera a que los LED se apaguen, y entonces
 > manipula el conector.
-
-### 3.4 Finales de carrera (NC)
-
-> **Ahora mismo el brazo no lleva finales de carrera** y el firmware está en
-> modo `HOMING_TAUGHT_ZERO` (cero enseñado con `SETZERO`), donde los GPIO 16 y
-> 17 no se vigilan. Esta sección aplica si se montan más adelante.
-
-```
-   GPIO 16 ──┬── contacto NC ── GND
-             │
-         pull-up interno del ESP32
-```
-
-Con contacto **normalmente cerrado**:
-
-| Situación | Contacto | Lectura del GPIO |
-|---|---|---|
-| Sin accionar | cerrado | `LOW` |
-| Accionado | abierto | `HIGH` |
-| **Cable roto** | abierto | `HIGH` → se lee como accionado |
-
-Esto es deliberado y se llama cableado a prueba de fallos: una avería en el
-cableado detiene el robot en vez de dejar que el eje se estrelle contra el
-tope. La constante `LIMIT_ACTIVE_LEVEL` en `config.h` codifica este convenio.
-
-**Verifícalo antes del primer HOME:** energiza solo la lógica (USB, sin los
-24 V), escribe `STATUS` y comprueba que ambos finales digan `libre`. Pulsa uno
-con la mano y repite `STATUS`: debe decir `PISADO`. Si sale al revés, los
-cableaste como NO (normalmente abierto) y hay que cambiar el contacto o
-invertir `LIMIT_ACTIVE_LEVEL`.
-
----
 
 ## 4. Configuración de los DIP switches del TB6600
 
@@ -304,35 +274,6 @@ protocolo está especificado en [`docs/PROTOCOLO_U2.md`](docs/PROTOCOLO_U2.md).
 
 ## 7. Diagnóstico y precisión
 
-### El comando TEST mide de verdad
-
-Sin encoders, comparar el contador interno consigo mismo siempre da exacto,
-aunque el motor haya perdido 400 pasos: el firmware no tiene forma de saberlo.
-La única referencia absoluta disponible es el final de carrera.
-
-`TEST <pasos> [ciclos]` hace esto:
-
-1. parte de una posición referenciada,
-2. ejecuta N ciclos de ida y vuelta de la amplitud pedida,
-3. vuelve a buscar el final de carrera **en modo medición**, sin corregir,
-4. reporta la diferencia entre lo que el contador cree y dónde el switch dice
-   que el eje está realmente.
-
-```
-> TEST 4444 20
-OK TEST amplitud=4444 pasos (100.00 deg) ciclos=20
-TEST A1 esperado=-4000 medido=-4003 deriva=-3 pasos (-0.068 deg)
-TEST A2 esperado=6000 medido=5996 deriva=-4 pasos (-0.090 deg)
-TEST FIN (deriva incluye perdida de pasos + repetibilidad del switch + backlash)
-```
-
-**Cómo interpretarlo.** La deriva mezcla tres cosas. Para separarlas, corre el
-test primero con una aceleración baja (`AXIS_MAX_ACCEL` = 2000): la cifra que
-salga ahí es tu piso de ruido, típicamente unos pocos pasos, y es repetibilidad
-del switch más backlash. Después repite subiendo `AXIS_MAX_ACCEL` hasta que la
-cifra se dispare: ese salto es pérdida real de pasos y marca tu límite. Deja la
-aceleración de trabajo un 30 % por debajo de ese punto.
-
 ### El backlash domina, no el micropaso
 
 | Fuente | Error angular | Error a R = 340 mm |
@@ -346,7 +287,7 @@ mejora nada mientras el backlash mande.
 **Lo que sí ayuda:** aproximar siempre las poses desde la misma dirección. El
 juego del reductor solo se manifiesta al invertir el sentido; si todas las
 aproximaciones vienen del mismo lado, el error se vuelve un sesgo constante
-que el homing absorbe. Para Conecta 4 esto importa: enseña las siete columnas
+que la referencia absorbe. Para Conecta 4 esto importa: enseña las siete columnas
 aproximándolas siempre desde arriba.
 
 ### El alcance efectivo no es el geométrico
@@ -390,14 +331,12 @@ cercana no es alcanzable.
 | Comando | Qué hace |
 |---|---|
 | `SETZERO [q1 q2]` | **cero enseñado**: la pose actual pasa a ser la referencia (sin argumentos: brazo horizontal, antebrazo colgando). Es el modo actual, sin finales de carrera |
-| `HOME` | referencia con finales de carrera; el codo primero *(solo con `HOMING_MODE = HOMING_SWITCHES`)* |
 | `JOG <eje> <grados>` | mueve un eje, relativo, lento. eje = 1 o 2 |
 | `MOVJ <q1> <q2>` | interpolación articular, ambos ejes llegan juntos |
 | `MOVL <x> <y>` | interpolación lineal, el efector recorre una recta |
 | `SPEED <1-100>` | velocidad para MOVJ y MOVL |
 | `STOP` | paro inmediato con rampa, **mantiene el par** |
 | `STATUS` | posición, estado y diagnóstico |
-| `TEST <pasos> [ciclos]` | mide la pérdida real de pasos *(necesita finales de carrera)* |
 | `ELBOW UP\|DOWN` | configuración del codo para la cinemática inversa |
 | `TELEM ON\|OFF` | flujo periódico de telemetría cada 100 ms |
 | `ENABLE` / `DISABLE` | energiza / libera los drivers |
@@ -459,7 +398,6 @@ independiente y LINEAR interpola en cartesiano.
 | `types.h` | tipos compartidos entre módulos |
 | `kinematics.cpp` | cinemática directa e inversa, validación |
 | `motion.cpp` | TaskMotion, perfiles, sincronización de ejes |
-| `homing.cpp` | rutina de referenciado de dos pasadas |
 | `supervisor.cpp` | límites, paro de emergencia, estado global |
 | `comms.cpp` | TaskComms — **se reescribe en el Parcial 2** |
 | `telemetry.cpp` | reporte de estado, salida serial con mutex |
@@ -501,7 +439,7 @@ terminara. Un paro que llega tarde no es un paro.
 
 El paro viaja fuera de banda: `sv_request_abort()` levanta una bandera que
 `TaskMotion` consulta cada 5 ms dentro de cualquier movimiento en curso —
-incluido el homing y cada segmento de un MOVL— y además vacía la cola de
+incluido cada segmento de un MOVL— y además vacía la cola de
 pendientes, para que el robot no vuelva a arrancar solo al terminar de frenar.
 
 ---
@@ -539,9 +477,8 @@ depurar eso con el hardware montado cuesta horas.
    `STOP` mantiene el par; solo `DISABLE` lo libera, y avisa.
 4. **`engine.init(1)` requiere FastAccelStepper ≥ 0.30.** Está fijado en
    `platformio.ini`. Con una versión anterior no compila.
-5. **La posición no sobrevive a un corte de energía.** Se guarda en NVS para
-   diagnóstico, pero el firmware nunca la restaura automáticamente: tras un
-   corte el brazo ha caído y la posición guardada es mentira. Siempre `HOME`.
+5. **La posición no sobrevive a un corte de energía.** Tras un corte el brazo
+   ha caído: siempre hay que repetir `SETZERO` en la pose de referencia.
 6. **MOVL es seguimiento de trayectoria, no interpolación con look-ahead.** A
    80 mm/s y refresco de 20 ms el objetivo salta 1.6 mm. Para un pick and
    place de fichas sobra; para cortar un contorno a alta velocidad, no.

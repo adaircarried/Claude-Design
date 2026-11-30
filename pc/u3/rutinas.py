@@ -31,7 +31,6 @@ en "Efector X, Y"); q1, q2 son los ángulos exactos grabados.
 """
 from __future__ import annotations
 
-import copy
 import json
 import math
 import os
@@ -333,6 +332,3 @@ class Rutinas:
                     raise ErrorRutina(
                         f"Ese MOVJ haría pasar {quien} por el tablero en ({x:.0f}, {y:.0f}) mm "
                         f"(base). Graba antes un punto más alto, o usa MOVL.")
-
-    def copia(self) -> "Rutinas":
-        return Rutinas(copy.deepcopy(self.datos), None, self.config)

@@ -47,7 +47,6 @@ from robot import ErrorRobot, Robot, SinRespuesta
 # ZERO_POSE_Q2_DEG de src/config.h: brazo horizontal, antebrazo colgando.
 POSE_CERO = (0.0, -90.0)
 
-ARCHIVO_PUNTOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "puntos.json")
 PERIODO_ESTADO_S = 0.2
 PERIODO_DIAG_S = 1.0
 

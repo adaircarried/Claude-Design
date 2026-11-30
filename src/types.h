@@ -26,14 +26,14 @@ typedef enum {
     MOTION_JOG     = 0,   /* un eje a la vez, velocidad reducida           */
     MOTION_MOVJ    = 1,   /* interpolacion articular, ambos ejes a la vez  */
     MOTION_MOVL    = 2,   /* interpolacion lineal en cartesiano            */
-    MOTION_HOME    = 3,   /* rutina de referenciado                        */
+    /* 3 = HOME con finales de carrera: retirado (el robot no los tiene). */
     MOTION_STOP    = 4,   /* parada con desaceleracion (ver nota abajo)    */
     MOTION_GRIPPER = 5,   /* U3: mover el servo de la pinza y esperar a
                              que llegue. aux = angulo, target_a = espera
                              en ms. Va por la cola como cualquier
                              movimiento: asi una subrutina "baja, cierra,
                              sube" se ejecuta en orden.                     */
-    MOTION_TEST    = 6,   /* prueba de perdida de pasos (ver motion.cpp)   */
+    /* 6 = TEST de perdida de pasos: retirado (necesitaba finales).       */
     MOTION_SETZERO = 7    /* cero enseñado: "la pose actual vale target_a,
                              target_b grados". Va por la cola, y no como
                              llamada directa, para que nunca se redefina la
@@ -67,8 +67,7 @@ typedef struct {
     uint16_t     speed_pct;   /* 1 a 100 */
     uint8_t      axis_id;     /* 1 o 2; solo se usa en JOG           */
     int32_t      aux;         /* uso libre por tipo:
-                                 TEST -> numero de ciclos
-                                 GRIPPER (P3) -> angulo del servo    */
+                                 GRIPPER (U3) -> angulo del servo    */
     uint8_t      seq;         /* SEQ de la trama que lo pidio (U2); 0 en
                                  la consola de texto. Viaja con el
                                  setpoint para que el aviso DONE/FAILED
@@ -140,8 +139,8 @@ typedef enum {
 
 typedef enum {
     FAULT_NONE            = 0,
-    FAULT_LIMIT_HIT       = 1,  /* final de carrera pisado fuera del homing */
-    FAULT_HOMING_TIMEOUT  = 2,  /* recorrio HOMING_MAX_TRAVEL_DEG sin tocar */
+    FAULT_LIMIT_HIT       = 1,  /* reservado: viajan en STATUS y la PC los   */
+    FAULT_HOMING_TIMEOUT  = 2,  /* nombra por numero; no se reusan          */
     FAULT_SOFT_LIMIT      = 3,  /* posicion fuera de los limites articulares */
     FAULT_WORKSPACE       = 4,  /* efector fuera del anillo util             */
     FAULT_ESTOP           = 5,  /* paro solicitado por el usuario            */

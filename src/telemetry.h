@@ -36,7 +36,6 @@ bool report_write_frame(const uint8_t *data, size_t len);
 /* Modo binario: silencia TODA la salida de texto (eventos, errores, eco,
  * telemetria TLM) para que por el puerto solo viajen tramas. */
 void telemetry_set_text_muted(bool muted);
-bool telemetry_text_muted(void);
 
 /* Reporte completo de una sola vez (comando STATUS). */
 void telemetry_status_report(void);

@@ -17,7 +17,6 @@
 #include <Arduino.h>
 
 void proto_init(void);          /* despues de Serial.begin() y de crear colas */
-bool proto_binary_mode(void);
 
 /* ¿Este byte le toca al protocolo y no a la consola de texto?
  * Si: en modo binario, si hay una trama a medias, o si es un SOF al inicio

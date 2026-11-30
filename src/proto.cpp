@@ -59,7 +59,6 @@ static volatile uint16_t g_driver_overflow = 0;
 
 static inline void inc(uint16_t &c) { if (c < 0xFFFF) ++c; }   /* satura, no da la vuelta */
 
-bool proto_binary_mode(void) { return g_binary; }
 
 bool proto_wants_byte(uint8_t b, bool text_line_empty)
 {

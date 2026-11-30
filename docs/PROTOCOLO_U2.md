@@ -252,8 +252,8 @@ El cero no necesita ser **exacto**, solo **repetible**: los puntos enseñados se
 graban con el mismo desvío y vuelven a caer donde deben. Hay que repetirlo en
 cada encendido.
 
-Con `HOMING_MODE` = sin finales, el supervisor deja de vigilar los GPIO 16 y
-17. El homing con finales de carrera sigue en el código por si se montan.
+El homing con finales de carrera se retiró del firmware en la U3: el robot no
+los tiene y el cero siempre se enseña con `SETZERO`.
 
 ---
 

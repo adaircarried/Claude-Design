@@ -9,7 +9,7 @@ Teach pendant y enlace con el brazo por el protocolo binario de la U2
 | `robot.py` | Enlace: órdenes, respuestas, avisos `DONE`/`FAILED`. Lo reutilizará la U3 |
 | `protocolo.py` | Formato de trama y CRC. Puro, sin puerto |
 | `test_protocolo.py` | Tests sin hardware, con los mismos vectores que el firmware |
-| `puntos.json` | Los puntos que enseñes (se crea al guardar el primero) |
+| `u3/` | Programa de la U3: rutinas enseñadas, visión, minimax y orquestador (ver `u3/LEEME.md`) |
 
 ## Instalación en Windows (una sola vez)
 
@@ -41,7 +41,7 @@ En el pendant:
 3. Muévete con el jog articular o el cartesiano. **Esc = STOP** desde
    cualquier parte de la ventana. Después de un STOP hay que pulsar
    **CLEAR** antes de mandar un `MOVJ` o un `MOVL`.
-4. **Guardar pose actual…** graba el punto con un nombre en `puntos.json`.
+4. Los puntos se graban dentro de cada rutina, en el panel **Rutinas** (ver `u3/LEEME.md`).
    **Ir (MOVJ)** e **Ir (MOVL)** vuelven a él.
 5. **Ir a coordenada:** escribe los ángulos (q1, q2) o la posición (X, Y) en
    mm. **Copiar la posición actual** rellena los campos para editar solo lo

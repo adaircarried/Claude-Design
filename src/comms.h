@@ -6,7 +6,7 @@
  *
  * Toda la logica de "como llegan las ordenes" esta confinada aqui. El parser
  * binario con CRC del Parcial 2 reemplaza el parser de texto de comms.cpp y
- * NADA MAS del sistema cambia: ni motion, ni kinematics, ni homing, ni
+ * NADA MAS del sistema cambia: ni motion, ni kinematics, ni
  * supervisor, ni telemetry. Ese es el objetivo de toda la arquitectura.
  *
  * El buffer circular de recepcion ya esta implementado y en uso, porque el

@@ -2,8 +2,6 @@
 #include "config.h"
 #include "kinematics.h"
 #include "supervisor.h"
-#include "homing.h"
-#include "persistence.h"
 #include "telemetry.h"
 #include "gripper.h"
 #include <math.h>
@@ -394,95 +392,6 @@ static void motion_emergency_stop(void)
 }
 
 /* ===========================================================================
- * TEST  -  MEDICION REAL DE PERDIDA DE PASOS
- * ===========================================================================
- * Un contador interno comparado consigo mismo siempre da exacto, aunque el
- * motor haya perdido 400 pasos: el firmware no tiene forma de enterarse. Sin
- * encoder, la UNICA referencia absoluta disponible es el final de carrera.
- *
- * Por eso TEST hace esto:
- *      1. parte de una posicion referenciada
- *      2. ejecuta N ciclos de ida y vuelta de la amplitud pedida
- *      3. vuelve a buscar el final de carrera EN MODO MEDICION, sin corregir
- *      4. reporta la diferencia entre lo que el contador cree y donde el
- *         switch dice que esta realmente
- *
- * Esa diferencia es perdida de pasos + repetibilidad del switch + backlash.
- * Para separarlas: corre el test primero a aceleracion baja (la lectura de
- * ahi es tu piso de ruido, tipicamente unos pocos pasos) y repitelo subiendo
- * AXIS_MAX_ACCEL hasta que la cifra se dispare. Ese es tu limite real.
- * -------------------------------------------------------------------------*/
-static bool wait_motion_done(uint32_t timeout_ms)
-{
-    const uint32_t t0 = millis();
-    while (g_a1->isRunning() || g_a2->isRunning()) {
-        if (sv_abort_requested())            return false;
-        if (millis() - t0 > timeout_ms)      return false;
-        vTaskDelay(pdMS_TO_TICKS(MOTION_TICK_MS));
-    }
-    return true;
-}
-
-static void run_test(int32_t amplitude_steps, int32_t cycles)
-{
-    if (HOMING_MODE != HOMING_SWITCHES) {
-        /* La medicion se hace re-referenciando contra el final de carrera:
-         * sin switches no hay referencia absoluta con que comparar. */
-        report_line("ERR TEST necesita finales de carrera (HOMING_MODE = HOMING_SWITCHES)");
-        return;
-    }
-    if (!sv_is_homed()) { report_line("ERR NOT_HOMED (TEST requiere HOME previo)"); return; }
-    if (amplitude_steps <= 0) amplitude_steps = (int32_t)(10.0f * STEPS_PER_DEG);
-    if (cycles <= 0) cycles = 10;
-
-    /* Cada eje se aleja de su propio final de carrera, nunca hacia el. */
-    const int32_t dir1 = -A1_HOMING_DIR;
-    const int32_t dir2 = -A2_HOMING_DIR;
-
-    const int32_t base1 = g_a1->getCurrentPosition();
-    const int32_t base2 = g_a2->getCurrentPosition();
-
-    report_printf("OK TEST amplitud=%ld pasos (%.2f deg) ciclos=%ld\n",
-                  (long)amplitude_steps, amplitude_steps * DEG_PER_STEP, (long)cycles);
-
-    sv_set_state(STATE_MOVING);
-    for (int32_t c = 0; c < cycles; ++c) {
-        start_movj_steps(base1 + dir1 * amplitude_steps,
-                         base2 + dir2 * amplitude_steps, 100);
-        if (!wait_motion_done(30000)) { report_line("ERR TEST_ABORTED"); return; }
-
-        start_movj_steps(base1, base2, 100);
-        if (!wait_motion_done(30000)) { report_line("ERR TEST_ABORTED"); return; }
-    }
-
-    /* Re-referenciado EN MODO MEDICION: no corrige nada, solo mide. */
-    int32_t m1 = 0, m2 = 0;
-    const HomingResult_t r1 = homing_axis(1, false, &m1);
-    const HomingResult_t r2 = homing_axis(2, false, &m2);
-
-    if (r1 != HOMING_OK || r2 != HOMING_OK) {
-        report_printf("ERR TEST_REHOME a1=%s a2=%s\n",
-                      homing_result_name(r1), homing_result_name(r2));
-        g_exec = EXEC_IDLE;
-        return;
-    }
-
-    const int32_t exp1 = kin_deg_to_steps(A1_HOME_DEG);
-    const int32_t exp2 = kin_deg_to_steps(A2_HOME_DEG);
-    const int32_t d1 = m1 - exp1;
-    const int32_t d2 = m2 - exp2;
-
-    report_printf("TEST A1 esperado=%ld medido=%ld deriva=%+ld pasos (%+.3f deg)\n",
-                  (long)exp1, (long)m1, (long)d1, d1 * DEG_PER_STEP);
-    report_printf("TEST A2 esperado=%ld medido=%ld deriva=%+ld pasos (%+.3f deg)\n",
-                  (long)exp2, (long)m2, (long)d2, d2 * DEG_PER_STEP);
-    report_line("TEST FIN (deriva incluye perdida de pasos + repetibilidad del switch + backlash)");
-
-    g_exec = EXEC_IDLE;
-    sv_set_state(STATE_IDLE);
-}
-
-/* ===========================================================================
  * DESPACHO DE SETPOINTS
  * ===========================================================================*/
 static void dispatch(const Setpoint_t *sp)
@@ -530,31 +439,6 @@ static void dispatch(const Setpoint_t *sp)
         report_printf("OK SETZERO q1=%.2f q2=%.2f\n", sp->target_a, sp->target_b);
         sp_done();
         break;
-
-    case MOTION_HOME: {
-        if (HOMING_MODE != HOMING_SWITCHES) {
-            report_line("ERR HOME no disponible sin finales de carrera: usa SETZERO");
-            sp_fail(ERR_NO_IMPLEMENTADO);
-            break;
-        }
-        const HomingResult_t r = homing_all();
-        if (r == HOMING_OK) {
-            sv_set_homed(true);
-            sv_set_state(STATE_IDLE);
-            int32_t s1, s2; motion_get_steps(&s1, &s2);
-            persist_save_home(s1, s2);
-            report_printf("OK HOME q1=%.2f q2=%.2f\n",
-                          kin_steps_to_deg(s1), kin_steps_to_deg(s2));
-            sp_done();
-        } else {
-            sv_set_homed(false);
-            sv_set_fault(FAULT_HOMING_TIMEOUT);
-            report_printf("ERR HOME %s\n", homing_result_name(r));
-            sp_fail(ERR_ABORTADO);
-        }
-        g_exec = EXEC_IDLE;
-        break;
-    }
 
     case MOTION_JOG: {
         /* JOG es relativo y siempre lento: es el modo de enseñar posiciones
@@ -617,11 +501,6 @@ static void dispatch(const Setpoint_t *sp)
     case MOTION_MOVL:
         if (!sv_is_homed()) { report_line("ERR NOT_HOMED"); sp_fail(ERR_SIN_CERO); break; }
         start_movl(sp->target_a, sp->target_b, sp->speed_pct);
-        break;
-
-    case MOTION_TEST:
-        run_test((int32_t)sp->target_a, sp->aux);
-        g_cur_active = false;                /* TEST es solo de la consola */
         break;
 
     case MOTION_STOP:

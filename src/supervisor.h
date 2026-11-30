@@ -4,8 +4,7 @@
  *
  * TaskSupervisor es la tarea de MAYOR prioridad del nucleo 1. Su trabajo no es
  * mover nada: es vigilar. Corre cada 50 ms y comprueba que el robot siga
- * dentro de sus limites, que ningun final de carrera este pisado cuando no
- * deberia, y que el paro solicitado por el usuario se atienda de inmediato.
+ * dentro de sus limites y que el paro solicitado se atienda de inmediato.
  *
  * Es tambien el dueño del estado global: una sola tarea escribe RobotState_t,
  * todas las demas lo leen. Eso evita tener que proteger el estado con un mutex.
@@ -25,8 +24,6 @@ void supervisor_init(void);
 RobotState_t sv_get_state(void);
 void         sv_set_state(RobotState_t s);
 FaultCode_t  sv_get_fault(void);
-void         sv_set_fault(FaultCode_t f);
-void         sv_clear_fault(void);
 const char  *sv_state_name(RobotState_t s);
 const char  *sv_fault_name(FaultCode_t f);
 
@@ -39,7 +36,7 @@ void sv_set_homed(bool h);
  * ---------------------------------------------------------------------------
  * sv_request_abort() NO encola nada. Levanta una bandera y vacia la cola de
  * setpoints. TaskMotion consulta sv_abort_requested() cada MOTION_TICK_MS
- * (5 ms) dentro de CUALQUIER movimiento en curso, incluido el homing y cada
+ * (5 ms) dentro de CUALQUIER movimiento en curso, incluido cada
  * segmento de un MOVL. Por eso un STOP se atiende en milisegundos aunque haya
  * un movimiento largo en ejecucion.
  *
@@ -50,13 +47,6 @@ void sv_set_homed(bool h);
 void sv_request_abort(FaultCode_t reason);
 bool sv_abort_requested(void);
 void sv_clear_abort(void);
-
-/* --- Finales de carrera ------------------------------------------------ */
-/* Lectura con anti-rebote por muestreo: exige HOMING_DEBOUNCE_READS lecturas
- * consecutivas iguales. Los microswitches mecanicos rebotan entre 1 y 10 ms;
- * sin esto el homing se dispararia por un rebote y el cero saldria movido. */
-bool sv_limit_triggered(uint8_t axis /*1 o 2*/);
-bool sv_limit_raw(uint8_t axis);
 
 /* --- Etapa de potencia ------------------------------------------------- */
 /* ATENCION: sv_drivers_enable(false) libera el par de retencion y EL BRAZO

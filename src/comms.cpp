@@ -32,11 +32,6 @@ typedef struct {
 
 static RingBuffer_t g_rx;
 
-static inline uint16_t ring_count(const RingBuffer_t *r)
-{
-    return (uint16_t)((r->head - r->tail) & (uint16_t)(RX_RING_SIZE - 1));
-}
-
 static bool ring_put(RingBuffer_t *r, uint8_t b)
 {
     const uint16_t next = (uint16_t)((r->head + 1) & (RX_RING_SIZE - 1));
@@ -94,17 +89,13 @@ static bool enqueue(MotionType_t t, float a, float b, uint8_t axis, int32_t aux)
 static void print_help(void)
 {
     report_line("--- COMANDOS ---");
-    if (HOMING_MODE == HOMING_SWITCHES)
-        report_line("HOME                 referenciado de ambos ejes (codo primero)");
-    else
-        report_line("SETZERO [q1 q2]      la pose actual es el cero (sin argumentos: la de config.h)");
+    report_line("SETZERO [q1 q2]      la pose actual es el cero (sin argumentos: la de config.h)");
     report_line("JOG <eje> <grados>   mueve un eje, relativo, lento. eje = 1 o 2");
     report_line("MOVJ <q1> <q2>       interpolacion articular, ejes sincronizados");
     report_line("MOVL <x> <y>         interpolacion lineal en mm, efector en recta");
     report_line("SPEED <1-100>        velocidad para MOVJ y MOVL");
     report_line("STOP                 paro inmediato con rampa, mantiene par");
     report_line("STATUS               posicion, estado y diagnostico");
-    report_line("TEST <pasos> [ciclos] mide perdida real de pasos (requiere HOME)");
     report_line("ELBOW UP|DOWN        configuracion del codo para la cinematica inversa");
     report_line("TELEM ON|OFF         flujo periodico de telemetria cada 100 ms");
     report_line("ENABLE / DISABLE     energiza / libera los drivers");
@@ -178,17 +169,6 @@ static void handle_line(char *line)
             return;
         }
         if (enqueue(MOTION_SETZERO, q1, q2, 0, 0)) report_line("OK SETZERO encolado");
-        return;
-    }
-
-    if (!strcmp(cmd, "HOME")) {
-        if (HOMING_MODE != HOMING_SWITCHES) {
-            report_line("ERR HOME no disponible sin finales de carrera: usa SETZERO");
-            return;
-        }
-        if (!sv_drivers_enabled()) { report_line("ERR DISABLED (usa ENABLE primero)"); return; }
-        sv_clear_fault();
-        if (enqueue(MOTION_HOME, 0, 0, 0, 0)) report_line("OK HOME encolado");
         return;
     }
 
@@ -273,19 +253,6 @@ static void handle_line(char *line)
         if (v < 1 || v > 100) { report_line("ERR RANGO (1-100)"); return; }
         motion_set_speed_pct((uint16_t)v);
         report_printf("OK SPEED %d\n", v);
-        return;
-    }
-
-    if (!strcmp(cmd, "TEST")) {
-        const int32_t pasos  = a1 ? atol(a1) : (int32_t)(10.0f * STEPS_PER_DEG);
-        const int32_t ciclos = a2 ? atol(a2) : 10;
-        if (HOMING_MODE != HOMING_SWITCHES) {
-            report_line("ERR TEST necesita finales de carrera para medir la deriva");
-            return;
-        }
-        if (!sv_is_homed()) { report_line("ERR NOT_HOMED (TEST necesita HOME previo)"); return; }
-        if (enqueue(MOTION_TEST, (float)pasos, 0, 0, ciclos))
-            report_line("OK TEST encolado");
         return;
     }
 

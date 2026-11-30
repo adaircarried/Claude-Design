@@ -19,7 +19,6 @@ static volatile bool     g_text_muted = false;
  * ninguna de las llamadas repartidas por el codigo.
  * -------------------------------------------------------------------------*/
 void telemetry_set_text_muted(bool muted) { g_text_muted = muted; }
-bool telemetry_text_muted(void)           { return g_text_muted; }
 
 bool report_write_frame(const uint8_t *data, size_t len)
 {
@@ -123,9 +122,6 @@ void telemetry_status_report(void)
     if (gripper_is_released()) report_line("pinza     : SUELTA (sin senal)");
     else report_printf("pinza     : %u grados\n", (unsigned)gripper_get());
     report_printf("hongo     : %s\n", sv_estop_pressed() ? "PRESIONADO (paro)" : "suelto");
-    report_printf("finales   : A1=%s A2=%s\n",
-                  sv_limit_raw(1) ? "PISADO" : "libre",
-                  sv_limit_raw(2) ? "PISADO" : "libre");
 
     /* --- DIAGNOSTICO (criterio de 10 puntos del Parcial 1) --------------- */
     report_printf("alcance   : R efectivo=[%.1f, %.1f] mm (configurado=[%.0f, %.0f])\n",
@@ -190,8 +186,8 @@ const char *sv_fault_name(FaultCode_t f)
 {
     switch (f) {
     case FAULT_NONE:           return "ninguno";
-    case FAULT_LIMIT_HIT:      return "FINAL_DE_CARRERA";
-    case FAULT_HOMING_TIMEOUT: return "HOMING_SIN_EXITO";
+    case FAULT_LIMIT_HIT:      return "FINAL_DE_CARRERA";   /* reservado */
+    case FAULT_HOMING_TIMEOUT: return "HOMING_SIN_EXITO";   /* reservado */
     case FAULT_SOFT_LIMIT:     return "LIMITE_ARTICULAR";
     case FAULT_WORKSPACE:      return "FUERA_DE_ESPACIO";
     case FAULT_ESTOP:          return "PARO_USUARIO";
