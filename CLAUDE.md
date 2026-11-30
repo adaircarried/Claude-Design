@@ -137,8 +137,10 @@ universitario de Control de Robots, con tres parciales evaluados.
   margen de R_MAX 5 mm (R_MAX = 377)**. Dispensador (395 de la pared, 320 de
   la mesa) = (360, -82) en el hombro, r = 369, q2 ~ -30. Con L1 = 192 el
   brazo ya no llega al piso de -380: lo mas bajo es y = -377.
-- Por verificar en el robot: si el motor del codo va en la base, mover solo
-  q1 cambia el angulo del antebrazo (acople). Prueba D en el pendant.
+- **Verificado en el robot (30 nov, firmware corregido):** prueba C
+  (0, -30) -> 393/306 (modelo 391/307); prueba D (20, -90) -> 280/289 (modelo
+  280/289): el antebrazo gira con el brazo, **sin acople** hombro-codo. El
+  dispensador se alcanza (algo estirado; quedan ~8 mm de radio hasta R_MAX).
 
 ## Pendientes para la U3
 
@@ -146,10 +148,8 @@ universitario de Control de Robots, con tres parciales evaluados.
   Revisar el diseño mecanico: tension o tensor de la banda, banda dentada
   (GT2) en vez de transmision por friccion, prisionero contra cara plana del
   eje. Mientras patine, el codo pierde la posicion sin que el firmware lo
-  sepa (lazo abierto). Confirmar ademas la relacion de la transmision y si el
-  motor del codo va en el codo o en la base: si la banda cruza el eje del
-  hombro, el angulo del codo queda acoplado al del hombro y hay que
-  compensarlo en la cinematica.
+  sepa (lazo abierto). Banda tensada el 30 nov; la relacion (0.844) ya se
+  midio y no hay acople con el hombro (prueba D).
 
 ## Convencion del codo (corregida en oct 2026)
 
