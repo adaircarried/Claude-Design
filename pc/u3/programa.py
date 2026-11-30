@@ -20,6 +20,10 @@ Instrucciones
     {"ESPERA": <ms>}
     {"OPERADOR": "mensaje"}    se detiene hasta que el operador presione Enter
     {"LLAMAR": "SUBRUTINA"}    ejecuta otra subrutina (como CALL en un robot)
+    {"LLAMAR": "CAMINO_COL{n}", "opcional": true}
+                               la llama SOLO si existe: así una columna puede
+                               tener su propio camino (puntos de paso) y las
+                               demás van directo
 
 Parámetros: "col{n}" se sustituye por "col4" si se ejecuta con n=4. Así una
 sola subrutina SOLTAR_EN_COLUMNA sirve para las 7 columnas.
@@ -102,7 +106,7 @@ def puntos_requeridos(programas: dict, nombres, columnas=range(1, 8)) -> list[st
                     if pt not in vistos:
                         vistos.append(pt)
             if "LLAMAR" in paso and nivel < 8:
-                recorrer(paso["LLAMAR"], n, nivel + 1)
+                recorrer(re.sub(r"\{n\}", str(n), paso["LLAMAR"]), n, nivel + 1)
 
     for nombre in nombres:
         for n in columnas:
@@ -150,7 +154,10 @@ class Programa:
                     if pt not in self.puntos and pt not in falta:
                         falta.append(pt)
             if "LLAMAR" in paso:
-                falta += [f for f in self.faltantes(paso["LLAMAR"], **par) if f not in falta]
+                sub_ = self._nombre_punto(paso["LLAMAR"], par)
+                if paso.get("opcional") and sub_ not in self.p.get("subrutinas", {}):
+                    continue
+                falta += [f for f in self.faltantes(sub_, **par) if f not in falta]
         return falta
 
     # ------------------------------------------------------------ ejecución
@@ -210,7 +217,10 @@ class Programa:
             self.log(f"{pref} OPERADOR: {msg}")
             self.operador(f"{msg} (Enter para seguir) ")
         elif "LLAMAR" in paso:
-            self.ejecutar(paso["LLAMAR"], _nivel=nivel + 1, **par)
+            sub_ = self._nombre_punto(paso["LLAMAR"], par)      # CAMINO_COL{n} -> CAMINO_COL7
+            if paso.get("opcional") and sub_ not in self.p.get("subrutinas", {}):
+                return                                          # esa columna no tiene camino propio
+            self.ejecutar(sub_, _nivel=nivel + 1, **par)
         else:
             raise ErrorPrograma(f"Instrucción desconocida: {paso}")
 

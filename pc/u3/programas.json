@@ -1,5 +1,5 @@
 {
-  "_nota": "Subrutinas del robot. Los puntos se ensenan con el pendant (pc/puntos.json) y aqui se usan por nombre. Instrucciones: MOVJ, MOVL (con dx/dy/vel opcionales), PINZA, ESPERA, OPERADOR, LLAMAR. Ver programa.py. El cruce hacia la columna es MOVL (recta) a 30 mm sobre el punto: un MOVJ largo hace una curva que se hunde y pasaria por el tablero.",
+  "_nota": "Subrutinas del robot. Los puntos se ensenan con el pendant (pc/puntos.json) y aqui se usan por nombre. Instrucciones: MOVJ, MOVL (con dx/dy/vel opcionales), PINZA, ESPERA, OPERADOR, LLAMAR. Ver programa.py. Camino propio para una columna: agrega una subrutina CAMINO_COL7 (o la columna que sea) con sus puntos de paso; SOLTAR_EN_COLUMNA la usa sola antes de bajar a esa columna. Despues de editar este archivo pulsa el boton de recargar del panel Subrutinas del pendant.",
   "archivo_puntos": "../puntos.json",
   "pinza": {
     "abierta": 90,
@@ -22,6 +22,7 @@
       {"MOVL": "seguro"}
     ],
     "SOLTAR_EN_COLUMNA": [
+      {"LLAMAR": "CAMINO_COL{n}", "opcional": true},
       {"MOVL": "col{n}", "dy": 30, "vel": 60},
       {"MOVL": "col{n}"},
       {"PINZA": "abierta"},
@@ -39,6 +40,7 @@
       {"MOVL": "seguro"}
     ],
     "SOLTAR_EN_COLUMNA_MANUAL": [
+      {"LLAMAR": "CAMINO_COL{n}", "opcional": true},
       {"MOVL": "col{n}", "dy": 30, "vel": 60},
       {"MOVL": "col{n}"},
       {"OPERADOR": "Sin pinza: suelta TU la ficha roja en la columna {n}"},

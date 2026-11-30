@@ -100,3 +100,24 @@ def test_modo_sin_pinza_pide_al_operador_y_no_usa_el_servo():
     p.ejecutar("SOLTAR_EN_COLUMNA_MANUAL", n=6)
     assert not any(h.startswith("PINZA") for h in robot.historial)
     assert any("columna 6" in m for m in mensajes)
+
+
+def test_camino_propio_solo_para_la_columna_que_lo_tiene():
+    prog = json.loads(json.dumps(PROG_ARCHIVO))
+    prog["subrutinas"]["CAMINO_COL7"] = [{"MOVL": "paso7a"}, {"MOVL": "paso7b"}]
+    puntos = PG.puntos_desde_config(CFG)
+    puntos["paso7a"] = dict(puntos["seguro"])
+    puntos["paso7b"] = dict(puntos["col7"], y=puntos["col7"]["y"] + 60)
+    for n, espera_paso in ((7, True), (3, False)):
+        robot = RobotSimulado(verbose=False)
+        p = PG.Programa(robot, prog, puntos, PG.caja_tablero(CFG["tablero"]), log=lambda *a: None)
+        p.ejecutar("SOLTAR_EN_COLUMNA", n=n)
+        b = puntos["paso7b"]
+        assert (f"MOVL ({b['x']:.1f}, {b['y']:.1f}) mm" in robot.historial) == espera_paso
+    # y si falta un punto del camino, se detiene antes de mover
+    del puntos["paso7b"]
+    p = PG.Programa(RobotSimulado(verbose=False), prog, puntos, PG.caja_tablero(CFG["tablero"]),
+                    log=lambda *a: None)
+    with pytest.raises(PG.ErrorPrograma, match="paso7b"):
+        p.ejecutar("SOLTAR_EN_COLUMNA", n=7)
+    assert PG.puntos_requeridos(prog, ["SOLTAR_EN_COLUMNA"]).count("paso7a") == 1
