@@ -231,24 +231,46 @@ def lector_camara(cfg):
     return leer
 
 
-def abrir_camara(cfg):
-    """Abre la C270 con exposición y balance de blancos FIJOS.
+EXPOSICION_DEFECTO = -5            # 2^-5 s = 1/32 s: deja 30 fps
+EXPOSICION_RANGO = (-11, -2)       # -2 = 1/4 s (muy clara y lenta), -11 = muy oscura
+BALANCES = ["auto", 3000, 4000, 5000, 6500]
 
-    La C270 trae corrección de iluminación automática (RightLight): si se deja
-    activa, el mismo amarillo cambia de tono entre jugadas. En Windows,
-    DirectShow usa 0.25 para exposición manual y valores negativos de exposición.
-    """
+
+def ajustes_camara(cfg) -> dict:
+    aj = {"exposicion": EXPOSICION_DEFECTO, "balance_blancos_K": "auto"}
+    aj.update(cfg.get("camara_ajustes", {}))
+    return aj
+
+
+def aplicar_ajustes(cam, aj):
+    """Exposición y balance de blancos: un número = FIJO, "auto" = automático.
+    Fijos para jugar: en automático (RightLight de la C270) el mismo amarillo
+    cambia de tono entre jugadas. En Windows, DirectShow usa 0.25 = manual y
+    0.75 = automático, y la exposición en potencias de 2: -5 = 1/32 s."""
+    import cv2
+    if aj["exposicion"] == "auto":
+        cam.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.75)
+    else:
+        cam.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)
+        cam.set(cv2.CAP_PROP_EXPOSURE, aj["exposicion"])
+    if aj["balance_blancos_K"] == "auto":
+        cam.set(cv2.CAP_PROP_AUTO_WB, 1)
+    else:
+        cam.set(cv2.CAP_PROP_AUTO_WB, 0)
+        cam.set(cv2.CAP_PROP_WB_TEMPERATURE, aj["balance_blancos_K"])
+
+
+def abrir_camara(cfg):
+    """Abre la webcam a 1280x720 en MJPG (sin comprimir, por USB 2 solo da
+    ~8 fps a esa resolución) con los ajustes de exposición elegidos."""
     import sys
     import cv2
     api = cv2.CAP_DSHOW if sys.platform.startswith("win") else cv2.CAP_ANY
     cam = cv2.VideoCapture(cfg["camara"], api)
+    cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     cam.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
     cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-    aj = cfg.get("camara_ajustes", {})
-    cam.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)
-    cam.set(cv2.CAP_PROP_EXPOSURE, aj.get("exposicion", -6))
-    cam.set(cv2.CAP_PROP_AUTO_WB, 0)
-    cam.set(cv2.CAP_PROP_WB_TEMPERATURE, aj.get("balance_blancos_K", 4500))
+    aplicar_ajustes(cam, ajustes_camara(cfg))
     for _ in range(10):                       # descartar cuadros mientras se estabiliza
         cam.read()
     return cam
@@ -347,7 +369,9 @@ def ver_camara(cfg, indice=None):
     cam = abrir_camara_o_explicar(cfg)
     cal = vi.Calibracion.cargar("calibracion.json") if os.path.exists("calibracion.json") else None
     geo = vi.GeometriaTablero(**tablero_real(cfg))
-    print("Ventana 'camara': N = siguiente cámara, G = usar esta, F = foto, Q = salir")
+    aj = ajustes_camara(cfg)
+    print("Ventana 'camara': N = otra cámara, + / - = más clara / más oscura, A = exposición "
+          "automática, W = balance de blancos, G = guardar, F = foto, Q = salir")
     t0, n, fps = time.time(), 0, 0.0
     while True:
         ok, frame = cam.read()
@@ -358,9 +382,13 @@ def ver_camara(cfg, indice=None):
         if time.time() - t0 >= 1.0:
             fps, t0, n = n / (time.time() - t0), time.time(), 0
         h, w = frame.shape[:2]
+        e = aj["exposicion"]
+        txt_e = "auto" if e == "auto" else f"{e} (1/{2 ** -e} s)"
+        b = aj["balance_blancos_K"]
         img = dibujar_ayudas(frame, cfg, cal, geo, [
             (f"Camara {cfg['camara']}  {w}x{h}  {fps:.0f} fps", (255, 255, 255)),
-            ("N = otra camara   G = usar esta   F = foto   Q = salir", (255, 255, 255))])
+            (f"Exposicion {txt_e}   Balance {b}{'' if b == 'auto' else ' K'}", (255, 255, 255)),
+            ("N camara  +/- luz  A auto  W balance  G guardar  F foto  Q salir", (255, 255, 255))])
         cv2.imshow("camara", img)
         k = cv2.waitKey(1) & 0xFF
         if k in (ord("n"), ord("N")):
@@ -372,10 +400,26 @@ def ver_camara(cfg, indice=None):
             siguientes = [i for i in hay if i > cfg["camara"]]
             cfg["camara"] = siguientes[0] if siguientes else hay[0]
             print(f"Cámaras con imagen: {hay}. Mostrando la {cfg['camara']}")
-            cam = abrir_camara(cfg)
+            cam = abrir_camara(dict(cfg, camara_ajustes=aj))
+        elif k in (ord("+"), ord("="), ord("-"), ord("_")):
+            mas = k in (ord("+"), ord("="))
+            e = EXPOSICION_DEFECTO if aj["exposicion"] == "auto" else aj["exposicion"]
+            aj["exposicion"] = max(EXPOSICION_RANGO[0], min(EXPOSICION_RANGO[1], e + (1 if mas else -1)))
+            aplicar_ajustes(cam, aj)
+        elif k in (ord("a"), ord("A")):
+            aj["exposicion"] = EXPOSICION_DEFECTO if aj["exposicion"] == "auto" else "auto"
+            aplicar_ajustes(cam, aj)
+        elif k in (ord("w"), ord("W")):
+            i = BALANCES.index(aj["balance_blancos_K"]) if aj["balance_blancos_K"] in BALANCES else 0
+            aj["balance_blancos_K"] = BALANCES[(i + 1) % len(BALANCES)]
+            aplicar_ajustes(cam, aj)
         elif k in (ord("g"), ord("G")):
-            guardar_local(camara=cfg["camara"])
-            print(f"Listo: se usará la cámara {cfg['camara']} (guardado en {os.path.abspath(LOCAL)})")
+            guardar_local(camara=cfg["camara"], camara_ajustes=aj)
+            print(f"Listo: cámara {cfg['camara']}, exposición {aj['exposicion']}, balance "
+                  f"{aj['balance_blancos_K']} (guardado en {os.path.abspath(LOCAL)})")
+            if aj["exposicion"] == "auto":
+                print("  Aviso: para jugar conviene exposición FIJA (+ o -): en automático "
+                      "los colores cambian entre jugadas")
         elif k in (ord("f"), ord("F")):
             cv2.imwrite("camara.png", img)
             print("Foto guardada en", os.path.abspath("camara.png"))

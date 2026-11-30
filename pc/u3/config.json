@@ -101,10 +101,10 @@
     ]
   ],
   "camara_ajustes": {
-    "_nota": "C270 en Windows con DirectShow. Ajustar exposicion (negativa = mas oscura) hasta ver fichas sin saturar.",
-    "exposicion": -6,
-    "balance_blancos_K": 4500
+    "_nota": "Se ajustan en vivo con python orquestador.py --camara (+/- luz, A auto, W balance, G guardar); lo guardado va a config_local.json. -5 = 1/32 s; mas negativo = mas oscura.",
+    "exposicion": -5,
+    "balance_blancos_K": "auto"
   },
   "confirmar_turno": true,
-  "_nota_camara": "0 suele ser la camara de la laptop y 1 la webcam USB. Elige la tuya con: python orquestador.py --camara (N = siguiente, G = usar esta). Lo elegido se guarda en config_local.json, fuera de git."
+  "_nota_camara": "0 suele ser la camara de la laptop y 1 la webcam USB. Elige la tuya y su luz con: python orquestador.py --camara. Lo elegido se guarda en config_local.json, fuera de git."
 }

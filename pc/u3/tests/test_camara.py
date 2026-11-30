@@ -45,6 +45,9 @@ class CamaraFalsa:
     def isOpened(self):
         return True
 
+    def set(self, *a):
+        return True
+
     def read(self):
         xb, yb = K.hombro_a_base(*K.directa(*self.robot.articulaciones()))
         return True, cuadro_con_marcador((xb, yb))
@@ -124,3 +127,15 @@ def test_cambiar_de_camara_y_guardarla(entorno, monkeypatch):
     assert json.load(open("config_local.json"))["camara"] == 1
     json.dump(cfg, open("config.json", "w"))
     assert oq.cargar_config()["camara"] == 1
+
+
+def test_ajustar_luz_y_guardar(entorno, monkeypatch):
+    """La imagen salía muy oscura con la exposición fija de -6: + la aclara,
+    W cambia el balance y G guarda todo para las siguientes corridas."""
+    cfg, _ = entorno
+    teclas = iter([ord("+"), ord("+"), ord("w"), ord("g"), ord("q")])
+    monkeypatch.setattr(cv2, "waitKey", lambda *a: next(teclas))
+    oq.ver_camara(cfg)
+    aj = json.load(open("config_local.json"))["camara_ajustes"]
+    assert aj["exposicion"] == -3 and aj["balance_blancos_K"] == 3000
+    assert oq.ajustes_camara(dict(cfg, camara_ajustes=aj))["exposicion"] == -3
