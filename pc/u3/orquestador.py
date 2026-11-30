@@ -158,7 +158,7 @@ def lector_camara(cfg):
     cal = vi.Calibracion.cargar("calibracion.json")
     geo = vi.GeometriaTablero(**tablero_real(cfg))
     col = vi.Colores(humano=cfg["colores"]["humano"], robot=cfg["colores"]["robot"])
-    cam = abrir_camara(cfg)
+    cam = abrir_camara_o_explicar(cfg)
     est = vi.LectorEstable(n=8)
     confirmar = cfg.get("confirmar_turno", True)
 
@@ -226,6 +226,131 @@ def abrir_camara(cfg):
     return cam
 
 
+# ------------------------------------------------------------- vista en vivo
+def buscar_camaras(maximo=5):
+    """Índices de cámara que abren y entregan imagen: [(indice, ancho, alto)]."""
+    import sys
+    import cv2
+    api = cv2.CAP_DSHOW if sys.platform.startswith("win") else cv2.CAP_ANY
+    hay = []
+    for i in range(maximo):
+        cam = cv2.VideoCapture(i, api)
+        if cam.isOpened():
+            ok, f = cam.read()
+            if ok:
+                hay.append((i, f.shape[1], f.shape[0]))
+        cam.release()
+    return hay
+
+
+def abrir_camara_o_explicar(cfg):
+    """abrir_camara, pero si no entrega imagen dice qué índices sí funcionan."""
+    cam = abrir_camara(cfg)
+    if cam.isOpened() and cam.read()[0]:
+        return cam
+    cam.release()
+    hay = buscar_camaras()
+    if not hay:
+        raise RuntimeError("No hay ninguna cámara que entregue imagen. Revisa el cable USB, "
+                           "que otra app (Zoom, Cámara de Windows) no la esté usando, y "
+                           "los permisos de cámara de Windows.")
+    lista = ", ".join(f"{i} ({w}x{h})" for i, w, h in hay)
+    raise RuntimeError(f"La cámara {cfg['camara']} de config.json no entrega imagen. "
+                       f"Cámaras que sí funcionan: {lista}. Pon ese número en \"camara\" "
+                       f"de config.json.")
+
+
+def _texto(img, lineas):
+    """Líneas de texto arriba a la izquierda, con fondo oscuro para leerlas."""
+    import cv2
+    for n, (txt, color) in enumerate(lineas):
+        y = 28 + 30 * n
+        (w, h), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2)
+        cv2.rectangle(img, (6, y - h - 8), (16 + w, y + 8), (0, 0, 0), -1)
+        cv2.putText(img, txt, (11, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+
+
+def dibujar_ayudas(frame, cfg, cal=None, geo=None, lineas=()):
+    """Cuadro con guías: centro y tercios, el ArUco si se ve, y si ya hay
+    calibración, las celdas del tablero y los puntos de calibración."""
+    import cv2
+    import vision as vi
+    out = frame.copy()
+    h, w = out.shape[:2]
+    gris = (120, 120, 120)
+    for k in (1, 2):
+        cv2.line(out, (w * k // 3, 0), (w * k // 3, h), gris, 1)
+        cv2.line(out, (0, h * k // 3), (w, h * k // 3), gris, 1)
+    cv2.drawMarker(out, (w // 2, h // 2), gris, cv2.MARKER_CROSS, 30, 1)
+    texto = list(lineas)
+    uv = vi.detectar_marcador(frame, 0)
+    if uv is not None:
+        cv2.circle(out, (int(uv[0]), int(uv[1])), 14, (0, 255, 0), 3)
+        texto.append((f"ArUco visto en ({uv[0]:.0f}, {uv[1]:.0f}) px", (0, 255, 0)))
+    else:
+        texto.append(("ArUco: no se ve", (0, 165, 255)))
+    if cal is not None:
+        for p in cfg["puntos_calibracion"]:
+            u, v = cal.robot_a_imagen([p])[0]
+            cv2.drawMarker(out, (int(u), int(v)), (255, 128, 0), cv2.MARKER_SQUARE, 14, 2)
+        if geo is not None:
+            for fila in geo.centros():
+                for c in fila:
+                    u, v = cal.robot_a_imagen([c])[0]
+                    cv2.circle(out, (int(u), int(v)), 8, (255, 255, 0), 2)
+        texto.append((f"Calibrada (error {cal.error_px:.1f} px): circulos = celdas", (255, 255, 255)))
+    else:
+        texto.append(("Sin calibrar todavia", (200, 200, 200)))
+    _texto(out, texto)
+    return out
+
+
+def ver_camara(cfg):
+    """--camara: vista en vivo para conectar y acomodar la cámara. No necesita
+    el robot ni la calibración. Q = salir, F = guardar foto (camara.png)."""
+    import os
+    import cv2
+    import vision as vi
+    cam = abrir_camara_o_explicar(cfg)
+    cal = vi.Calibracion.cargar("calibracion.json") if os.path.exists("calibracion.json") else None
+    geo = vi.GeometriaTablero(**tablero_real(cfg))
+    print("Ventana 'camara': Q = salir, F = guardar foto en camara.png")
+    t0, n, fps = time.time(), 0, 0.0
+    while True:
+        ok, frame = cam.read()
+        if not ok:
+            print("La cámara dejó de entregar imagen")
+            break
+        n += 1
+        if time.time() - t0 >= 1.0:
+            fps, t0, n = n / (time.time() - t0), time.time(), 0
+        h, w = frame.shape[:2]
+        img = dibujar_ayudas(frame, cfg, cal, geo,
+                             [(f"Camara {cfg['camara']}  {w}x{h}  {fps:.0f} fps", (255, 255, 255))])
+        cv2.imshow("camara", img)
+        k = cv2.waitKey(1) & 0xFF
+        if k in (ord("f"), ord("F")):
+            cv2.imwrite("camara.png", img)
+            print("Foto guardada en", os.path.abspath("camara.png"))
+        elif k in (ord("q"), ord("Q"), 27):
+            break
+    cam.release()
+    cv2.destroyAllWindows()
+
+
+def _mostrar(cam, cfg, segundos, lineas):
+    """Mantiene la ventana viva unos segundos (mientras el robot se asienta)."""
+    import cv2
+    fin, frame = time.time() + segundos, None
+    while time.time() < fin:
+        ok, f = cam.read()
+        if ok:
+            frame = f
+            cv2.imshow("calibracion", dibujar_ayudas(f, cfg, lineas=lineas))
+        cv2.waitKey(1)
+    return frame
+
+
 def revisar_puntos_calibracion(puntos):
     """Antes de mover nada: cada punto (marco de la BASE) debe caber en el
     alcance que acepta el firmware. Así un punto imposible se avisa aquí y no
@@ -256,18 +381,39 @@ def calibrar(cfg, robot):
         desfase giraría con ella, deformando la homografía. Lo más fácil: pegar
         el marcador en una tarjeta redonda que la pinza sujete como una ficha.
     """
-    revisar_puntos_calibracion(cfg["puntos_calibracion"])
-    input("Retira el tablero, pon la tarjeta con el ArUco en la pinza y presiona Enter ")
+    import cv2
     import vision as vi
-    cam = abrir_camara(cfg)
+    revisar_puntos_calibracion(cfg["puntos_calibracion"])
+    cam = abrir_camara_o_explicar(cfg)
+    print("Retira el tablero y pon la tarjeta con el ArUco en la pinza.\n"
+          "Mira la ventana 'calibracion': cuando el ArUco salga en verde, "
+          "ESPACIO = empezar, Q = cancelar")
+    while True:
+        ok, frame = cam.read()
+        if ok:
+            cv2.imshow("calibracion", dibujar_ayudas(frame, cfg, lineas=[
+                ("ESPACIO = empezar   Q = cancelar", (255, 255, 255))]))
+        k = cv2.waitKey(1) & 0xFF
+        if k == ord(" "):
+            break
+        if k in (ord("q"), ord("Q"), 27):
+            cam.release()
+            cv2.destroyAllWindows()
+            print("Calibración cancelada")
+            return
     pares_r, pares_i = [], []
-    for p in cfg["puntos_calibracion"]:
+    total = len(cfg["puntos_calibracion"])
+    for n, p in enumerate(cfg["puntos_calibracion"], 1):
+        aviso = [(f"Punto {n}/{total}: {p} mm", (255, 255, 255))]
+        _mostrar(cam, cfg, 0.1, aviso + [("moviendo...", (0, 165, 255))])
         robot.mover(*p)
-        time.sleep(1.0)
+        _mostrar(cam, cfg, 1.0, aviso + [("asentando...", (255, 255, 255))])
         uv = None
         for _ in range(15):
             ok, frame = cam.read()
             if ok:
+                cv2.imshow("calibracion", dibujar_ayudas(frame, cfg, lineas=aviso))
+                cv2.waitKey(1)
                 uv = vi.detectar_marcador(frame, 0)
                 if uv is not None:
                     break
@@ -277,11 +423,25 @@ def calibrar(cfg, robot):
         pares_r.append(p)
         pares_i.append(uv)
         print(f"  {p} mm -> ({uv[0]:.1f}, {uv[1]:.1f}) px")
+    if len(pares_r) < 4:
+        cam.release()
+        cv2.destroyAllWindows()
+        raise RuntimeError(f"Solo se vio el ArUco en {len(pares_r)} de {total} puntos (hacen "
+                           f"falta 4). Acomoda la cámara con --camara para que vea toda la zona.")
     cal = vi.Calibracion.desde_pares(pares_r, pares_i)
     cal.guardar("calibracion.json")
-    print(f"Calibración guardada. Error medio de reproyección: {cal.error_px:.2f} px")
-    robot.mover(*cfg["puntos_calibracion"][-1])
-    print("Listo. Regresa el tablero a sus topes antes de jugar.")
+    print(f"Calibración guardada. Error medio de reproyección: {cal.error_px:.2f} px "
+          f"(bien si es menor de 3 px)")
+    geo = vi.GeometriaTablero(**tablero_real(cfg))
+    ok, frame = cam.read()
+    if ok:
+        cv2.imshow("calibracion", dibujar_ayudas(frame, cfg, cal, geo, [
+            ("Cuadros = puntos medidos. Presiona una tecla", (255, 255, 255))]))
+        cv2.waitKey(0)
+    cam.release()
+    cv2.destroyAllWindows()
+    print("Listo. Regresa el tablero a sus topes y revisa con --colores que los "
+          "círculos caigan en las celdas.")
 
 
 def ver_colores(cfg):
@@ -290,10 +450,14 @@ def ver_colores(cfg):
     Tecla Q: salir."""
     import cv2
     import vision as vi
+    import os
+    if not os.path.exists("calibracion.json"):
+        print("Todavía no hay calibracion.json: primero python orquestador.py --calibrar")
+        return
     cal = vi.Calibracion.cargar("calibracion.json")
     geo = vi.GeometriaTablero(**tablero_real(cfg))
     col = vi.Colores(humano=cfg["colores"]["humano"], robot=cfg["colores"]["robot"])
-    cam = abrir_camara(cfg)
+    cam = abrir_camara_o_explicar(cfg)
     print("C = imprimir H/S/V de cada celda (fila de arriba primero), Q = salir")
     while True:
         ok, frame = cam.read()
@@ -326,8 +490,16 @@ def main():
     ap.add_argument("--jugar", type=int, metavar="COL", help="ciclo a ciegas: toma y suelta en COL (1 a 7)")
     ap.add_argument("--rutina", metavar="NOMBRE", help="ejecuta una rutina: HOME, TOMAR_FICHA, COL1..COL7")
     ap.add_argument("--colores", action="store_true", help="lectura en vivo para ajustar colores (sin robot)")
+    ap.add_argument("--camara", action="store_true",
+                    help="vista en vivo para conectar y acomodar la cámara (sin robot ni calibración)")
     a = ap.parse_args()
     cfg = json.load(open("config.json", encoding="utf-8"))
+    if a.camara:
+        try:
+            ver_camara(cfg)
+        except RuntimeError as e:
+            print(e)
+        return
     if a.colores:
         ver_colores(cfg)
         return

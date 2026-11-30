@@ -63,11 +63,16 @@ La calibración mueve la pinza, con el ArUco, a 9 puntos conocidos, y resuelve H
 
 ## Orden de puesta en marcha
 
-1. `robot_adapter.py`: conecta `home`, `mover` y `pinza` a tu módulo de la U2. Cada llamada debe esperar el DONE.
-2. Enseña con jog y copia en `config.json`: el home, el dispensador (aproximación y toma) y las 7 columnas.
-3. Pega el ArUco en la pinza mirando a la cámara y corre `python orquestador.py --calibrar`. Un error menor de 2 px está bien.
-4. Ajusta los colores: llama `vision.calibrar_colores(frame, cal, geo)` con fichas puestas y ajusta los rangos de `Colores`.
-5. `python orquestador.py`.
+Todo desde `pc/u3`, con el pendant CERRADO (usan el mismo puerto COM). Antes,
+en el pendant: ENABLE + SETZERO, y las rutinas grabadas (panel Rutinas).
+
+1. `python orquestador.py --jugar 1` (y 4, 7): ensayo del ciclo TOMAR_FICHA -> COLn -> HOME, sin cámara.
+2. `python orquestador.py --camara`: vista en vivo, sin robot ni calibración. Confirma que la cámara abre (si no, dice qué número de cámara sí funciona) y acomódala: debe ver el tablero completo y la zona de calibración. Con el ArUco en la pinza, debe salir en verde. F guarda una foto en `camara.png`.
+3. `python orquestador.py --calibrar`: con el tablero RETIRADO. Muestra la cámara en vivo; ESPACIO empieza. Recorre los 9 `puntos_calibracion` y al final dibuja las celdas sobre la imagen. Un error menor de 3 px está bien. Después regresa el tablero a sus topes. La cámara ya no se mueve.
+4. `python orquestador.py --colores`: los círculos deben caer en las celdas; C imprime el H/S/V de cada celda para ajustar `Colores`.
+5. `python orquestador.py`: partida completa.
+
+Con `calibracion.json` hecho, `--camara` también dibuja las celdas: sirve para comprobar antes de cada partida que la cámara no se movió.
 
 ## Tablero de dos caras (ventanas de Ø18 en ambas caras)
 

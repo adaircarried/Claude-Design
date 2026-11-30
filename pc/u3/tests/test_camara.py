@@ -1,0 +1,106 @@
+"""--camara y --calibrar con una cámara simulada: el cuadro muestra el ArUco
+donde está la pinza del robot simulado, a través de una homografía conocida.
+La calibración debe recuperarla y la vista en vivo debe guardar su foto."""
+import json
+import os
+import sys
+
+import cv2
+import numpy as np
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import orquestador as oq  # noqa: E402
+from robot_adapter import RobotSimulado  # noqa: E402  (pone pc/ en sys.path)
+import cinematica as K  # noqa: E402
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+SRC = np.float32([[130, 100], [360, 100], [360, 290], [130, 290]])        # mm, base
+DST = np.float32([[180, 660], [1100, 630], [1040, 70], [240, 100]])       # px
+H = cv2.getPerspectiveTransform(SRC, DST)
+
+
+def r2i(pts):
+    return cv2.perspectiveTransform(np.float64(pts).reshape(-1, 1, 2), H).reshape(-1, 2)
+
+
+def cuadro_con_marcador(centro_mm, lado_mm=20):
+    img = np.full((720, 1280, 3), 235, np.uint8)
+    m = cv2.aruco.generateImageMarker(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50), 0, 200)
+    m = cv2.copyMakeBorder(m, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=255)
+    x, y = centro_mm
+    h = lado_mm * 280 / 200 / 2
+    dst = np.float32(r2i([[x - h, y + h], [x + h, y + h], [x + h, y - h], [x - h, y - h]]))
+    W = cv2.getPerspectiveTransform(np.float32([[0, 0], [279, 0], [279, 279], [0, 279]]), dst)
+    warp = cv2.warpPerspective(cv2.cvtColor(m, cv2.COLOR_GRAY2BGR), W, (1280, 720))
+    mask = cv2.warpPerspective(np.full((280, 280), 255, np.uint8), W, (1280, 720))
+    img[mask > 0] = warp[mask > 0]
+    return img
+
+
+class CamaraFalsa:
+    def __init__(self, robot):
+        self.robot = robot
+
+    def isOpened(self):
+        return True
+
+    def read(self):
+        xb, yb = K.hombro_a_base(*K.directa(*self.robot.articulaciones()))
+        return True, cuadro_con_marcador((xb, yb))
+
+    def release(self):
+        pass
+
+
+@pytest.fixture
+def entorno(tmp_path, monkeypatch):
+    cfg = json.load(open(os.path.join(AQUI, "..", "config.json"), encoding="utf-8"))
+    robot = RobotSimulado(verbose=False)
+    robot.mover(180, 250)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(oq, "abrir_camara", lambda c: CamaraFalsa(robot))
+    monkeypatch.setattr(cv2, "imshow", lambda *a: None)
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+    return cfg, robot
+
+
+def test_calibrar_recupera_la_homografia(entorno, monkeypatch):
+    cfg, robot = entorno
+    teclas = iter([ord(" ")])                       # ESPACIO para empezar
+    monkeypatch.setattr(cv2, "waitKey", lambda *a: next(teclas, 255))
+    oq.calibrar(cfg, robot)
+    import vision as vi
+    cal = vi.Calibracion.cargar("calibracion.json")
+    assert cal.error_px < 1.0
+    # Un punto que no se usó al calibrar cae donde la homografía real dice
+    assert np.allclose(cal.robot_a_imagen([[250, 160]])[0], r2i([[250, 160]])[0], atol=2.0)
+    assert sum(h.startswith("MOVL") for h in robot.historial) == 1 + len(cfg["puntos_calibracion"])
+
+
+def test_calibrar_se_cancela_sin_mover(entorno, monkeypatch):
+    cfg, robot = entorno
+    monkeypatch.setattr(cv2, "waitKey", lambda *a: ord("q"))
+    n = len(robot.historial)
+    oq.calibrar(cfg, robot)
+    assert len(robot.historial) == n and not os.path.exists("calibracion.json")
+
+
+def test_vista_en_vivo_guarda_foto(entorno, monkeypatch):
+    cfg, _ = entorno
+    teclas = iter([255, ord("f"), ord("q")])
+    monkeypatch.setattr(cv2, "waitKey", lambda *a: next(teclas))
+    oq.ver_camara(cfg)
+    assert os.path.exists("camara.png")
+
+
+def test_camara_que_no_abre_se_explica(entorno, monkeypatch):
+    cfg, _ = entorno
+
+    class Muerta(CamaraFalsa):
+        def read(self):
+            return False, None
+    monkeypatch.setattr(oq, "abrir_camara", lambda c: Muerta(None))
+    monkeypatch.setattr(oq, "buscar_camaras", lambda maximo=5: [(1, 1280, 720)])
+    with pytest.raises(RuntimeError, match="Cámaras que sí funcionan: 1"):
+        oq.ver_camara(cfg)
