@@ -27,7 +27,7 @@ python orquestador.py --sim    # juegas contra el minimax por teclado
 ## Cómo se programa el robot (como un robot industrial)
 
 1. **Puntos**: con el pendant, lleva el brazo con jog y pulsa *Guardar pose actual*. Nombres:
-   `home`, `toma`, `col1` ... `col7`. Se guardan en `pc/puntos.json` con sus ángulos exactos.
+   `home`, `aprox_toma`, `toma`, `seguro`, `col1` ... `col7`. Se guardan en `pc/puntos.json` con sus ángulos exactos.
 2. **Subrutinas**: en `programas.json`, listas de instrucciones que usan esos puntos:
    `MOVJ`, `MOVL` (con `dy` para pasar 30 mm arriba), `PINZA`, `ESPERA`, `OPERADOR`, `LLAMAR`.
    `col{n}` se vuelve `col4` cuando el programa maestro manda la columna 4.

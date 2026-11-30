@@ -19,9 +19,17 @@
     290.0
   ],
   "dispensador": {
+    "aproximacion": [
+      70.0,
+      229.0
+    ],
     "toma": [
       70.0,
       199.0
+    ],
+    "seguro": [
+      160.0,
+      270.0
     ]
   },
   "columnas_soltar": [

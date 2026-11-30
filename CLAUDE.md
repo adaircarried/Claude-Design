@@ -102,7 +102,9 @@ universitario de Control de Robots, con tres parciales evaluados.
 - Tablero a 140 mm de la pared (col 1 en x = 126, col 7 en x = 294, marco de la
   base); estacion de toma entre la pared y el tablero (x ~ 70, y ~ 199).
 - Subrutinas ensenadas en `pc/u3/programas.json` sobre los puntos del pendant
-  (`home`, `toma`, `col1`..`col7`); el orquestador las llama. La PC revisa
+  (`home`, `aprox_toma`, `toma`, `seguro`, `col1`..`col7`); el orquestador las
+  llama. Sobre la estacion la ficha no sube mas de ~260 mm de la mesa (codo
+  plegado al limite): `seguro` va arriba y hacia el tablero. La PC revisa
   cada MOVJ contra la caja del tablero antes de mandarlo.
 - Pinza: se calibra desde el pendant (+-5 grados y "Guardar como ABIERTA /
   CERRADA"); los angulos viven en `programas.json`. El firmware no mueve el

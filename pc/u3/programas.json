@@ -16,10 +16,10 @@
     ],
     "TOMAR_FICHA": [
       {"PINZA": "abierta"},
-      {"MOVJ": "toma", "dy": 30},
+      {"MOVJ": "aprox_toma"},
       {"MOVL": "toma"},
       {"PINZA": "cerrada"},
-      {"MOVL": "toma", "dy": 30}
+      {"MOVL": "seguro"}
     ],
     "SOLTAR_EN_COLUMNA": [
       {"MOVL": "col{n}", "dy": 30, "vel": 60},
@@ -33,8 +33,10 @@
       {"LLAMAR": "SOLTAR_EN_COLUMNA"}
     ],
     "TOMAR_FICHA_MANUAL": [
-      {"MOVJ": "toma", "dy": 30},
-      {"OPERADOR": "Sin pinza: el robot ya fue por la ficha"}
+      {"MOVJ": "aprox_toma"},
+      {"MOVL": "toma"},
+      {"OPERADOR": "Sin pinza: el robot ya esta en la toma"},
+      {"MOVL": "seguro"}
     ],
     "SOLTAR_EN_COLUMNA_MANUAL": [
       {"MOVL": "col{n}", "dy": 30, "vel": 60},

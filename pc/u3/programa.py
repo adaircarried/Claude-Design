@@ -71,7 +71,12 @@ def puntos_desde_config(cfg: dict) -> dict:
     """Puntos APROXIMADOS a partir de las posiciones iniciales de config.json
     (marco de la base). Sirven para el modo simulado y las pruebas; en el
     robot real se usan los puntos enseñados con el pendant."""
-    crudos = {"home": cfg["home"], "toma": cfg["dispensador"]["toma"]}
+    d = cfg["dispensador"]
+    crudos = {"home": cfg["home"], "toma": d["toma"]}
+    if "aproximacion" in d:
+        crudos["aprox_toma"] = d["aproximacion"]
+    if "seguro" in d:
+        crudos["seguro"] = d["seguro"]
     for k, p in enumerate(cfg["columnas_soltar"], 1):
         crudos[f"col{k}"] = p
     puntos = {}
@@ -80,6 +85,29 @@ def puntos_desde_config(cfg: dict) -> dict:
         q1, q2 = K.inversa(x, y)
         puntos[nombre] = {"q1": q1, "q2": q2, "x": x, "y": y}
     return puntos
+
+
+def puntos_requeridos(programas: dict, nombres, columnas=range(1, 8)) -> list[str]:
+    """Puntos que usan las subrutinas `nombres` (y las que llaman), con {n}
+    sustituido por cada columna. Así el pendant sabe qué falta por enseñar
+    aunque cambies las subrutinas."""
+    subs = programas.get("subrutinas", {})
+    vistos: list[str] = []
+
+    def recorrer(nombre, n, nivel=0):
+        for paso in subs.get(nombre, []):
+            for op in ("MOVJ", "MOVL"):
+                if op in paso:
+                    pt = re.sub(r"\{n\}", str(n), paso[op])
+                    if pt not in vistos:
+                        vistos.append(pt)
+            if "LLAMAR" in paso and nivel < 8:
+                recorrer(paso["LLAMAR"], n, nivel + 1)
+
+    for nombre in nombres:
+        for n in columnas:
+            recorrer(nombre, n)
+    return vistos
 
 
 class Programa:

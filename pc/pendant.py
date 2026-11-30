@@ -736,18 +736,36 @@ class Pendant:
         with open(ARCHIVO_PUNTOS, "w", encoding="utf-8") as fh:
             json.dump(self.puntos, fh, indent=2, ensure_ascii=False)
 
-    PUNTOS_U3 = ["home", "toma"] + [f"col{k}" for k in range(1, 8)]
+    PUNTOS_U3 = ["home", "aprox_toma", "toma", "seguro"] + [f"col{k}" for k in range(1, 8)]
+
+    def _puntos_requeridos(self) -> list[str]:
+        """Los puntos que usan las subrutinas del juego, leídos de
+        u3/programas.json y u3/config.json (si cambias una subrutina, la
+        lista cambia sola)."""
+        try:
+            from programa import puntos_requeridos
+            u3 = os.path.dirname(self.ARCHIVO_PROGRAMAS)
+            with open(self.ARCHIVO_PROGRAMAS, encoding="utf-8") as fh:
+                prog = json.load(fh)
+            with open(os.path.join(u3, "config.json"), encoding="utf-8") as fh:
+                sj = json.load(fh).get("subrutinas_juego", {})
+            return puntos_requeridos(prog, ["INICIO", sj.get("tomar", "TOMAR_FICHA"),
+                                            sj.get("soltar", "SOLTAR_EN_COLUMNA")])
+        except Exception:                               # noqa: BLE001
+            return self.PUNTOS_U3
 
     def _refrescar_puntos(self):
         self.lst_puntos.delete(0, "end")
         for nombre, p in self.puntos.items():
             self.lst_puntos.insert("end", f"{nombre[:14]:<14} q({p['q1']:+.1f},{p['q2']:+.1f}) "
                                           f"xy({p['x']:.0f},{p['y']:.0f})")
-        faltan = [n for n in self.PUNTOS_U3 if n not in self.puntos]
+        requeridos = self._puntos_requeridos()
+        faltan = [n for n in requeridos if n not in self.puntos]
         if faltan:
             self.lb_faltan.configure(text="Faltan para jugar: " + ", ".join(faltan), foreground="#b00020")
         else:
-            self.lb_faltan.configure(text="✓ Están los 9 puntos de la U3", foreground="#1b7a1b")
+            self.lb_faltan.configure(text=f"✓ Están los {len(requeridos)} puntos que usan las subrutinas",
+                                     foreground="#1b7a1b")
 
     def _seleccionado(self) -> str | None:
         sel = self.lst_puntos.curselection()
@@ -762,7 +780,7 @@ class Pendant:
             return
         nombre = simpledialog.askstring(
             "Guardar punto", "Nombre del punto. Los que usan las subrutinas de la U3:\n"
-            "home, toma, col1, col2, ... col7", parent=self.raiz)
+            "home, aprox_toma, toma, seguro, col1, col2, ... col7", parent=self.raiz)
         if not nombre:
             return
         nombre = nombre.strip().replace(" ", "_")
