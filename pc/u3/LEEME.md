@@ -16,28 +16,31 @@ python orquestador.py --sim    # juegas contra el minimax por teclado
 |---|---|
 | `conecta4.py` | Reglas, detección de victoria, minimax con poda alfa-beta |
 | `vision.py` | ArUco, homografía cámara a robot, lectura de las 42 celdas por color HSV |
-| `programa.py` | **Subrutinas enseñadas**: ejecuta las de `programas.json` con los puntos del pendant |
-| `programas.json` | Las subrutinas (INICIO, TOMAR_FICHA, SOLTAR_EN_COLUMNA, JUGADA) y los ángulos de la pinza |
-| `orquestador.py` | Programa maestro: máquina de estados del juego; llama a las subrutinas |
+| `rutinas.py` | **Rutinas enseñadas** (HOME, TOMAR_FICHA, COL1–COL7) y su ejecución |
+| `rutinas.json` | Lo que enseñas en el pendant: los pasos de cada rutina, la pinza y el modo sin pinza |
+| `orquestador.py` | Programa maestro: máquina de estados del juego; llama a las rutinas |
 | `robot_adapter.py` | Puente a `pc/robot.py` (protocolo de la U2) y robot simulado |
 | `config.json` | Puerto, cámara, tablero, puntos de calibración (marco de la base) |
 | `generar_aruco.py` | Marcador de 30 mm |
-| `tests/` | 15 pruebas, sin robot ni cámara: `python -m pytest -q tests` |
+| `tests/` | 22 pruebas, sin robot ni cámara: `python -m pytest -q tests` |
 
 ## Cómo se programa el robot (como un robot industrial)
 
-1. **Puntos**: con el pendant, lleva el brazo con jog y pulsa *Guardar pose actual*. Nombres:
-   `home`, `aprox_toma`, `toma`, `seguro`, `col1` ... `col7`. Se guardan en `pc/puntos.json` con sus ángulos exactos.
-2. **Subrutinas**: en `programas.json`, listas de instrucciones que usan esos puntos:
-   `MOVJ`, `MOVL` (con `dy` para pasar 30 mm arriba), `PINZA`, `ESPERA`, `OPERADOR`, `LLAMAR`.
-   `col{n}` se vuelve `col4` cuando el programa maestro manda la columna 4.
-3. **Probar**: panel *Subrutinas* del pendant, o `python orquestador.py --sub TOMAR_FICHA`,
-   `python orquestador.py --jugar 4`.
-4. **Programa maestro**: `python orquestador.py`. Cada decisión del minimax llama a
-   `TOMAR_FICHA` y luego a `SOLTAR_EN_COLUMNA` con la columna elegida.
+Rutinas fijas, cada una con SUS puntos en orden, editadas en el pendant (panel *Rutinas*):
+
+| Rutina | Qué hace |
+|---|---|
+| `HOME` | Pose de descanso, alta y libre |
+| `TOMAR_FICHA` | Por ejemplo: abrir, acercarse, bajar a la ficha, cerrar, subir a un lugar seguro |
+| `COL1` … `COL7` | Puntos de paso (opcionales) y, al final, el punto de SOLTAR (ficha 5 mm sobre el embudo) |
+
+En una COL, el robot llega 30 mm arriba del punto de soltar, baja lento, suelta y sube solo.
+*Generar COL2 a COL7* calcula los puntos de soltar desde el de COL1 (+28 mm cada una); quedan
+"por validar" hasta que los re-grabes. El programa maestro (`orquestador.py`) encadena
+`HOME` → `TOMAR_FICHA` → `COLn` → `HOME`. Todo se guarda en `rutinas.json`.
 
 Antes de cada MOVJ la PC revisa su curva: si la ficha o el codo pasarían por el tablero, se
-detiene sin mover el robot. Por eso el cruce hacia la columna es una recta (MOVL) 30 mm arriba.
+detiene sin mover el robot. Modo *Sin pinza*: el robot hace todo y te pide soltar la ficha.
 
 ## Ubicación del tablero
 

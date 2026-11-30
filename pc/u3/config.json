@@ -105,10 +105,5 @@
     "exposicion": -6,
     "balance_blancos_K": 4500
   },
-  "confirmar_turno": true,
-  "subrutinas_juego": {
-    "_nota": "Sin pinza: TOMAR_FICHA_MANUAL y SOLTAR_EN_COLUMNA_MANUAL",
-    "tomar": "TOMAR_FICHA",
-    "soltar": "SOLTAR_EN_COLUMNA"
-  }
+  "confirmar_turno": true
 }

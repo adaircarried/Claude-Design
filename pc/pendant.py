@@ -39,6 +39,7 @@ from tkinter import messagebox, simpledialog, ttk
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "u3"))
 import cinematica as K
+import rutinas as RU
 import protocolo as P
 from robot import ErrorRobot, Robot, SinRespuesta
 
@@ -69,7 +70,7 @@ class Pendant:
         self._t_estado = 0.0            # instante del ultimo STATUS recibido
         self._ultimo_error_sondeo = ""
         self.cola_gui: "queue.Queue" = queue.Queue()
-        self.puntos = self._cargar_puntos()
+        self.rut = self._cargar_rutinas()
         self._vivo = True
         self._pinza_lock = threading.Lock()
         self._pinza_objetivo = None
@@ -156,6 +157,23 @@ class Pendant:
         tk.Button(fo, text="STOP  (Esc)", bg="#c62828", fg="white", activebackground="#8e0000",
                   font=("Segoe UI", 14, "bold"), height=2,
                   command=self.parar).grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+
+        # Pruebas del protocolo de la U2 (aqui hay espacio libre)
+        fd = ttk.LabelFrame(f, text="Diagnóstico del enlace", padding=6)
+        fd.pack(fill="x", pady=6)
+        self.v_diag = tk.StringVar(value="—")
+        ttk.Label(fd, textvariable=self.v_diag, font=("Consolas", 9), justify="left").pack(anchor="w")
+        fi = ttk.LabelFrame(f, text="Inyección de fallas", padding=6)
+        fi.pack(fill="x")
+        pruebas = [("CRC corrupto", self.f_crc), ("Trama cortada", self.f_cortada),
+                   ("Sin EOF", self.f_sin_eof), ("Fuera de rango", self.f_rango),
+                   ("Motor inválido", self.f_motor), ("Cmd desconocido", self.f_cmd),
+                   ("Ráfaga 2 KB", self.f_rafaga), ("Desborde", self.f_desborde)]
+        for i, (t, fn) in enumerate(pruebas):
+            ttk.Button(fi, text=t, command=fn).grid(row=i // 2, column=i % 2, sticky="ew", padx=2, pady=1)
+        fi.columnconfigure((0, 1), weight=1)
+        ttk.Checkbutton(fi, text="Latido activo (desmarca para simular PC caída)",
+                        variable=self.latido).grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
         return f
 
     def _col_jog(self, f):
@@ -227,7 +245,7 @@ class Pendant:
         # (el servo no dice donde esta: no hay forma de "leer" la posicion).
         fg = ttk.LabelFrame(f, text="Pinza (servo SG90)", padding=6)
         fg.pack(fill="x", pady=(0, 6))
-        guardado = self._leer_pinza()
+        guardado = self.rut.datos["pinza"]
         self.pinza_abierta = tk.IntVar(value=guardado.get("abierta", 90))
         self.pinza_cerrada = tk.IntVar(value=guardado.get("cerrada", 90))
         self.pinza_libre = tk.IntVar(value=90)
@@ -258,49 +276,42 @@ class Pendant:
             ttk.Button(fg, text=accion, width=7, command=lambda v=var, a=accion: self.mover_pinza(v, a)
                        ).grid(row=fila, column=4, padx=2, pady=1)
 
-        # --- Subrutinas (U3): programas.json + los puntos de abajo ------------
-        fs = ttk.LabelFrame(f, text="Subrutinas (u3/programas.json)", padding=6)
-        fs.pack(fill="x", pady=(0, 6))
-        self.sub_nombre = tk.StringVar()
-        self.sub_n = tk.IntVar(value=4)
-        self.cb_sub = ttk.Combobox(fs, textvariable=self.sub_nombre, state="readonly", width=20)
-        self.cb_sub.grid(row=0, column=0, padx=2, pady=2)
-        ttk.Label(fs, text="col").grid(row=0, column=1)
-        ttk.Spinbox(fs, from_=1, to=7, textvariable=self.sub_n, width=3).grid(row=0, column=2, padx=2)
-        ttk.Button(fs, text="Ejecutar", command=self.ejecutar_subrutina).grid(row=0, column=3, padx=2)
-        ttk.Button(fs, text="↻", width=3, command=self._cargar_subrutinas).grid(row=0, column=4)
-        self._cargar_subrutinas()
+        # --- Rutinas (U3): HOME, TOMAR_FICHA, COL1..COL7 con sus puntos -------
+        fr = ttk.LabelFrame(f, text="Rutinas (programa del robot)", padding=6)
+        fr.pack(fill="both", expand=True)
+        arriba = ttk.Frame(fr)
+        arriba.pack(fill="x")
+        self.rut_nombre = tk.StringVar(value="HOME")
+        cb = ttk.Combobox(arriba, textvariable=self.rut_nombre, state="readonly", width=14,
+                          values=RU.NOMBRES)
+        cb.pack(side="left")
+        cb.bind("<<ComboboxSelected>>", lambda _e: self._refrescar_rutina())
+        ttk.Button(arriba, text="▶ Ejecutar rutina", command=self.ejecutar_rutina).pack(side="left", padx=4)
+        self.var_sin_pinza = tk.BooleanVar(value=self.rut.datos["sin_pinza"])
+        ttk.Checkbutton(arriba, text="Sin pinza", variable=self.var_sin_pinza,
+                        command=self._cambiar_sin_pinza).pack(side="left", padx=4)
+        self.lb_ayuda_rut = ttk.Label(fr, foreground="gray", wraplength=430, justify="left")
+        self.lb_ayuda_rut.pack(fill="x", pady=(4, 2))
+        self.lst_pasos = tk.Listbox(fr, height=7, font=("Consolas", 9), exportselection=False)
+        self.lst_pasos.pack(fill="both", expand=True)
+        filas = (
+            [("+ MOVJ", lambda: self.agregar_punto("MOVJ")), ("+ MOVL", lambda: self.agregar_punto("MOVL")),
+             ("+ Abrir", lambda: self.agregar_pinza("abrir")), ("+ Cerrar", lambda: self.agregar_pinza("cerrar")),
+             ("+ Espera", self.agregar_espera)],
+            [("Re-grabar", self.regrabar_paso), ("Ir al paso", self.ir_al_paso),
+             ("▲", lambda: self.mover_paso(-1)), ("▼", lambda: self.mover_paso(+1)),
+             ("Borrar", self.borrar_paso)])
+        for fila in filas:
+            fb = ttk.Frame(fr)
+            fb.pack(fill="x", pady=(3, 0))
+            for t, fn in fila:
+                ttk.Button(fb, text=t, width=8, command=fn).pack(side="left", expand=True, fill="x", padx=1)
+        ttk.Button(fr, text="Generar COL2 a COL7 desde el punto de soltar de COL1",
+                   command=self.generar_columnas).pack(fill="x", pady=(4, 0))
+        self.lb_rut = ttk.Label(fr, wraplength=430, justify="left")
+        self.lb_rut.pack(fill="x", pady=(3, 0))
+        self._refrescar_rutina()
 
-        fp = ttk.LabelFrame(f, text="Puntos enseñados", padding=6)
-        fp.pack(fill="both", expand=True)
-        self.lst_puntos = tk.Listbox(fp, height=7, font=("Consolas", 9), exportselection=False)
-        self.lst_puntos.pack(fill="both", expand=True)
-        self.lb_faltan = ttk.Label(fp, wraplength=420)
-        self.lb_faltan.pack(fill="x", pady=(2, 0))
-        fb = ttk.Frame(fp)
-        fb.pack(fill="x", pady=(4, 0))
-        for i, (t, fn) in enumerate([("Guardar pose actual…", self.guardar_punto), ("Borrar", self.borrar_punto),
-                                     ("Ir (MOVJ)", lambda: self.ir_a_punto("MOVJ")),
-                                     ("Ir (MOVL)", lambda: self.ir_a_punto("MOVL"))]):
-            ttk.Button(fb, text=t, command=fn).grid(row=i // 2, column=i % 2, sticky="ew", padx=2, pady=2)
-        fb.columnconfigure((0, 1), weight=1)
-        self._refrescar_puntos()
-
-        fd = ttk.LabelFrame(f, text="Diagnóstico del enlace", padding=6)
-        fd.pack(fill="x", pady=6)
-        self.v_diag = tk.StringVar(value="—")
-        ttk.Label(fd, textvariable=self.v_diag, font=("Consolas", 9), justify="left").pack(anchor="w")
-        fi = ttk.LabelFrame(f, text="Inyección de fallas", padding=6)
-        fi.pack(fill="x")
-        pruebas = [("CRC corrupto", self.f_crc), ("Trama cortada", self.f_cortada),
-                   ("Sin EOF", self.f_sin_eof), ("Fuera de rango", self.f_rango),
-                   ("Motor inválido", self.f_motor), ("Cmd desconocido", self.f_cmd),
-                   ("Ráfaga 2 KB", self.f_rafaga), ("Desborde", self.f_desborde)]
-        for i, (t, fn) in enumerate(pruebas):
-            ttk.Button(fi, text=t, command=fn).grid(row=i // 2, column=i % 2, sticky="ew", padx=2, pady=1)
-        fi.columnconfigure((0, 1), weight=1)
-        ttk.Checkbutton(fi, text="Latido activo (desmarca para simular PC caída)",
-                        variable=self.latido).grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
         return f
 
     # =========================================================================
@@ -353,17 +364,6 @@ class Pendant:
                 self.log(f"✗ {nombre}: {type(e).__name__}: {e}", "err")
         threading.Thread(target=tarea, daemon=True).start()
 
-    def _cargar_subrutinas(self):
-        try:
-            with open(self.ARCHIVO_PROGRAMAS, encoding="utf-8") as fh:
-                nombres = list(json.load(fh)["subrutinas"])
-        except Exception as e:                          # noqa: BLE001
-            self.log(f"✗ No se pudo leer u3/programas.json: {e}", "err")
-            nombres = []
-        self.cb_sub.configure(values=nombres)
-        if nombres and self.sub_nombre.get() not in nombres:
-            self.sub_nombre.set(nombres[0])
-
     def _operador(self, mensaje):
         """Instruccion OPERADOR de una subrutina: el aviso se muestra en el hilo
         de Tk y la subrutina (en su propio hilo) espera a que se acepte."""
@@ -373,35 +373,6 @@ class Pendant:
             listo.set()
         self.cola_gui.put(("fn", mostrar))
         listo.wait()
-
-    def ejecutar_subrutina(self):
-        nombre = self.sub_nombre.get()                  # en el hilo de Tk
-        try:
-            n = int(self.sub_n.get())
-        except (tk.TclError, ValueError):
-            n = 1
-        if not nombre:
-            return
-        def tarea():
-            from programa import Programa
-            from robot_adapter import RobotSerial
-            u3 = os.path.join(os.path.dirname(ARCHIVO_PUNTOS), "u3")
-            with open(os.path.join(u3, "config.json"), encoding="utf-8") as fh:
-                cfg = json.load(fh)
-            # latido=False: el hilo de sondeo del pendant ya alimenta el watchdog
-            robot = RobotSerial(robot=self.robot, latido=False)
-            prog = Programa.desde_archivos(robot, cfg, log=self.log, operador=self._operador)
-            prog.ejecutar(nombre, n=n)
-        self._en_hilo(f"Subrutina {nombre} (col {n})", tarea)
-
-    ARCHIVO_PROGRAMAS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "u3", "programas.json")
-
-    def _leer_pinza(self) -> dict:
-        try:
-            with open(self.ARCHIVO_PROGRAMAS, encoding="utf-8") as fh:
-                return json.load(fh).get("pinza", {})
-        except Exception:                               # noqa: BLE001
-            return {}
 
     PRUEBA_SERVO = (90, 60, 90, 120)      # grados; 90 es donde ya se vio cerrar
     PRUEBA_SERVO_PAUSA_S = 1.5
@@ -438,27 +409,17 @@ class Pendant:
         self.mover_pinza(self.pinza_libre, f"{d:+d}°")
 
     def guardar_pinza(self, cual):
-        """Guarda el angulo actual como abierta o cerrada en u3/programas.json,
-        que es de donde lo toman las subrutinas."""
+        """Guarda el angulo actual como abierta o cerrada en u3/rutinas.json,
+        que es de donde lo toman las rutinas."""
         try:
             ang = int(self.pinza_libre.get())
-            with open(self.ARCHIVO_PROGRAMAS, encoding="utf-8") as fh:
-                texto = fh.read()
-            prog = json.loads(texto)
-            prog.setdefault("pinza", {})[cual] = ang
-            # Se reescribe solo el bloque "pinza" para no desordenar el archivo
-            import re
-            bloque = json.dumps(prog["pinza"], indent=4, ensure_ascii=False).replace("\n}", "\n  }")
-            nuevo, n = re.subn(r'"pinza":\s*\{[^}]*\}', '"pinza": ' + bloque, texto, count=1)
-            if n != 1:
-                nuevo = json.dumps(prog, indent=2, ensure_ascii=False) + "\n"
-            with open(self.ARCHIVO_PROGRAMAS, "w", encoding="utf-8") as fh:
-                fh.write(nuevo)
-        except Exception as e:                          # noqa: BLE001
-            self.log(f"✗ No se pudo guardar la pinza: {e}", "err")
+        except (tk.TclError, ValueError):
+            self.log("✗ Escribe un ángulo entero", "err")
             return
+        self.rut.datos["pinza"][cual] = ang
+        self._guardar_rutinas()
         (self.pinza_abierta if cual == "abierta" else self.pinza_cerrada).set(ang)
-        self.log(f"✓ Pinza {cual} = {ang}° guardada en u3/programas.json", "ok")
+        self.log(f"✓ Pinza {cual} = {ang}° guardada en u3/rutinas.json", "ok")
 
     def mover_pinza(self, var, accion):
         """Manda la pinza a un angulo SIN acumular ordenes.
@@ -721,108 +682,181 @@ class Pendant:
         self._en_hilo(nombre, tarea)
 
     # =========================================================================
-    # Puntos enseñados
+    # Rutinas (U3): cada rutina guarda sus propios puntos, en orden
     # =========================================================================
-    def _cargar_puntos(self) -> dict:
+    AYUDA_RUTINA = {
+        "HOME": "Un punto alto y libre donde descansa el robot (usa + MOVJ).",
+        "TOMAR_FICHA": "En orden, por ejemplo: + Abrir, acercarse (+ MOVJ), bajar a la ficha "
+                       "(+ MOVL), + Cerrar, subir a un lugar seguro (+ MOVL).",
+    }
+    AYUDA_COL = ("El ÚLTIMO punto es el de SOLTAR (ficha 5 mm sobre el embudo): llega 30 mm "
+                 "arriba, baja lento y suelta solo. Los anteriores son puntos de paso.")
+
+    def _cargar_rutinas(self):
+        u3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "u3")
         try:
-            with open(ARCHIVO_PUNTOS, encoding="utf-8") as fh:
-                return json.load(fh)
-        except (FileNotFoundError, json.JSONDecodeError):
-            return {}
-
-    def _guardar_archivo(self):
-        if os.path.exists(ARCHIVO_PUNTOS):
-            os.replace(ARCHIVO_PUNTOS, ARCHIVO_PUNTOS + ".bak")     # copia de seguridad
-        with open(ARCHIVO_PUNTOS, "w", encoding="utf-8") as fh:
-            json.dump(self.puntos, fh, indent=2, ensure_ascii=False)
-
-    PUNTOS_U3 = ["home", "aprox_toma", "toma", "seguro"] + [f"col{k}" for k in range(1, 8)]
-
-    def _puntos_requeridos(self) -> list[str]:
-        """Los puntos que usan las subrutinas del juego, leídos de
-        u3/programas.json y u3/config.json (si cambias una subrutina, la
-        lista cambia sola)."""
-        try:
-            from programa import puntos_requeridos
-            u3 = os.path.dirname(self.ARCHIVO_PROGRAMAS)
-            with open(self.ARCHIVO_PROGRAMAS, encoding="utf-8") as fh:
-                prog = json.load(fh)
             with open(os.path.join(u3, "config.json"), encoding="utf-8") as fh:
-                sj = json.load(fh).get("subrutinas_juego", {})
-            return puntos_requeridos(prog, ["INICIO", sj.get("tomar", "TOMAR_FICHA"),
-                                            sj.get("soltar", "SOLTAR_EN_COLUMNA")])
-        except Exception:                               # noqa: BLE001
-            return self.PUNTOS_U3
+                cfg = json.load(fh)
+        except (OSError, ValueError):
+            cfg = {}
+        return RU.Rutinas.cargar(config=cfg)
 
-    def _refrescar_puntos(self):
-        self.lst_puntos.delete(0, "end")
-        for nombre, p in self.puntos.items():
-            self.lst_puntos.insert("end", f"{nombre[:14]:<14} q({p['q1']:+.1f},{p['q2']:+.1f}) "
-                                          f"xy({p['x']:.0f},{p['y']:.0f})")
-        requeridos = self._puntos_requeridos()
-        faltan = [n for n in requeridos if n not in self.puntos]
+    def _guardar_rutinas(self):
+        try:
+            self.rut.guardar()
+        except OSError as e:
+            self.log(f"✗ No se pudo guardar u3/rutinas.json: {e}", "err")
+
+    def _refrescar_rutina(self, seleccion: int | None = None):
+        nombre = self.rut_nombre.get()
+        pasos = self.rut.pasos(nombre)
+        final = self.rut.indice_final(pasos) if nombre.startswith("COL") else None
+        self.lst_pasos.delete(0, "end")
+        for i, p in enumerate(pasos):
+            self.lst_pasos.insert("end", RU.describir(p, i + 1, es_final=(i == final)))
+        if not pasos:
+            self.lst_pasos.insert("end", "   (vacía: lleva el robot con jog y pulsa + MOVJ o + MOVL)")
+        if seleccion is not None and 0 <= seleccion < len(pasos):
+            self.lst_pasos.selection_set(seleccion)
+            self.lst_pasos.see(seleccion)
+        self.lb_ayuda_rut.configure(text=self.AYUDA_RUTINA.get(nombre, self.AYUDA_COL))
+        faltan, validar = self.rut.faltantes(), self.rut.por_validar()
         if faltan:
-            self.lb_faltan.configure(text="Faltan para jugar: " + ", ".join(faltan), foreground="#b00020")
+            self.lb_rut.configure(text="Faltan puntos en: " + ", ".join(faltan), foreground="#b00020")
+        elif validar:
+            self.lb_rut.configure(text="Calculadas, por validar: " + ", ".join(validar)
+                                  + " (ve a cada punto, ajústalo con jog y pulsa Re-grabar)",
+                                  foreground="#a05a00")
         else:
-            self.lb_faltan.configure(text=f"✓ Están los {len(requeridos)} puntos que usan las subrutinas",
-                                     foreground="#1b7a1b")
+            self.lb_rut.configure(text="✓ Todas las rutinas tienen sus puntos", foreground="#1b7a1b")
 
-    def _seleccionado(self) -> str | None:
-        sel = self.lst_puntos.curselection()
-        if not sel:
-            self.log("✗ Selecciona un punto de la lista", "err")
+    def _paso_sel(self) -> int | None:
+        sel = self.lst_pasos.curselection()
+        n = len(self.rut.pasos(self.rut_nombre.get()))
+        if not sel or sel[0] >= n:
             return None
-        return list(self.puntos)[sel[0]]
+        return sel[0]
 
-    def guardar_punto(self):
+    def _insertar_paso(self, nombre, paso, despues_de):
+        pasos = self.rut.pasos(nombre)
+        i = len(pasos) if despues_de is None else despues_de + 1
+        pasos.insert(i, paso)
+        self._guardar_rutinas()
+        if self.rut_nombre.get() == nombre:
+            self._refrescar_rutina(i)
+
+    def agregar_punto(self, tipo):
+        """Graba la posicion ACTUAL del robot como un paso nuevo, despues del
+        paso seleccionado (o al final)."""
         if not self.robot:
             self.log("✗ Primero conecta el robot", "err")
             return
-        nombre = simpledialog.askstring(
-            "Guardar punto", "Nombre del punto. Los que usan las subrutinas de la U3:\n"
-            "home, aprox_toma, toma, seguro, col1, col2, ... col7", parent=self.raiz)
-        if not nombre:
-            return
-        nombre = nombre.strip().replace(" ", "_")
+        nombre, despues = self.rut_nombre.get(), self._paso_sel()
+        vel = self.vel_movj.get() if tipo == "MOVJ" else self.vel_movl.get()   # en el hilo de Tk
         def tarea():
-            st = self.robot.estado()                  # lectura fresca, no la del sondeo
+            st = self.robot.estado()                    # lectura fresca, no la del sondeo
             if not st.con_cero:
                 raise ErrorRobot(P.Err.SIN_CERO, P.Cmd.GET_STATUS, "un punto sin cero no significa nada")
             r = self.robot
-            self.puntos[nombre] = {"q1": round(r.pasos_a_grados(st.pasos1), 3),
-                                   "q2": round(r.pasos_a_grados(st.pasos2), 3),
-                                   "pasos1": st.pasos1, "pasos2": st.pasos2,
-                                   "x": st.x_mm, "y": st.y_mm}
-            self._guardar_archivo()
-            self.cola_gui.put(("fn", self._refrescar_puntos))
-            return f"'{nombre}' en {os.path.basename(ARCHIVO_PUNTOS)}"
-        self._en_hilo("Guardar punto", tarea)
+            paso = RU.paso_punto(tipo, r.pasos_a_grados(st.pasos1), r.pasos_a_grados(st.pasos2),
+                                 st.x_mm, st.y_mm, vel)
+            self.cola_gui.put(("fn", lambda: self._insertar_paso(nombre, paso, despues)))
+            return f"{tipo} ({st.x_mm:.1f}, {st.y_mm:.1f}) en {nombre}"
+        self._en_hilo("Grabar punto", tarea)
 
-    def borrar_punto(self):
-        n = self._seleccionado()
-        if n and messagebox.askyesno("Borrar", f"¿Borrar el punto '{n}'?"):
-            del self.puntos[n]
-            self._guardar_archivo()
-            self._refrescar_puntos()
-            self.log(f"✓ Punto '{n}' borrado", "ok")
+    def agregar_pinza(self, accion):
+        self._insertar_paso(self.rut_nombre.get(), {"tipo": "PINZA", "accion": accion}, self._paso_sel())
 
-    def ir_a_punto(self, modo: str):
-        n = self._seleccionado()
-        if not n:
+    def agregar_espera(self):
+        ms = simpledialog.askinteger("Espera", "Milisegundos:", initialvalue=500,
+                                     minvalue=50, maxvalue=10000, parent=self.raiz)
+        if ms:
+            self._insertar_paso(self.rut_nombre.get(), {"tipo": "ESPERA", "ms": ms}, self._paso_sel())
+
+    def regrabar_paso(self):
+        """Reemplaza el punto seleccionado por la posicion actual del robot
+        (conserva su tipo y velocidad). Asi se validan los puntos calculados."""
+        nombre, i = self.rut_nombre.get(), self._paso_sel()
+        if i is None or not RU.es_movimiento(self.rut.pasos(nombre)[i]):
+            self.log("✗ Selecciona un punto (MOVJ o MOVL) de la lista", "err")
             return
-        p = self.puntos[n]
-        vel_j, vel_l = self.vel_movj.get(), self.vel_movl.get()   # en el hilo de Tk
+        if not self.robot:
+            self.log("✗ Primero conecta el robot", "err")
+            return
+        viejo = self.rut.pasos(nombre)[i]
         def tarea():
+            st = self.robot.estado()
             r = self.robot
-            if modo == "MOVJ":
-                seq = r.movj(p["q1"], p["q2"], vel=vel_j, avisar=True)
-            else:
-                seq = r.movl(p["x"], p["y"], vel=vel_l, avisar=True)
-            # latido=False: el latido lo da el hilo de sondeo, y asi la casilla
-            # "Latido activo" puede demostrar el watchdog en plena trayectoria.
-            r.esperar_fin(seq, timeout=60, latido=False)
-            return f"llegó a '{n}'"
-        self._en_hilo(f"{modo} a '{n}'", tarea)
+            nuevo = RU.paso_punto(viejo["tipo"], r.pasos_a_grados(st.pasos1), r.pasos_a_grados(st.pasos2),
+                                  st.x_mm, st.y_mm, viejo["vel"])
+            def poner():
+                self.rut.pasos(nombre)[i] = nuevo
+                self._guardar_rutinas()
+                self._refrescar_rutina(i)
+            self.cola_gui.put(("fn", poner))
+            return f"paso {i + 1} de {nombre} = ({st.x_mm:.1f}, {st.y_mm:.1f})"
+        self._en_hilo("Re-grabar", tarea)
+
+    def mover_paso(self, d):
+        nombre, i = self.rut_nombre.get(), self._paso_sel()
+        pasos = self.rut.pasos(nombre)
+        if i is None or not 0 <= i + d < len(pasos):
+            return
+        pasos[i], pasos[i + d] = pasos[i + d], pasos[i]
+        self._guardar_rutinas()
+        self._refrescar_rutina(i + d)
+
+    def borrar_paso(self):
+        nombre, i = self.rut_nombre.get(), self._paso_sel()
+        if i is None:
+            self.log("✗ Selecciona un paso de la lista", "err")
+            return
+        if messagebox.askyesno("Borrar", f"¿Borrar el paso {i + 1} de {nombre}?", parent=self.raiz):
+            del self.rut.pasos(nombre)[i]
+            self._guardar_rutinas()
+            self._refrescar_rutina(min(i, len(self.rut.pasos(nombre)) - 1))
+
+    def _robot_rutinas(self):
+        from robot_adapter import RobotSerial
+        # latido=False: el hilo de sondeo del pendant ya alimenta el watchdog
+        return RobotSerial(robot=self.robot, latido=False)
+
+    def ir_al_paso(self):
+        nombre, i = self.rut_nombre.get(), self._paso_sel()
+        if i is None or not RU.es_movimiento(self.rut.pasos(nombre)[i]):
+            self.log("✗ Selecciona un punto (MOVJ o MOVL) de la lista", "err")
+            return
+        self._en_hilo(f"Ir al paso {i + 1} de {nombre}",
+                      lambda: self.rut.ejecutar_paso(nombre, i, self._robot_rutinas(), log=self.log))
+
+    def ejecutar_rutina(self):
+        nombre = self.rut_nombre.get()
+        self._en_hilo(f"Rutina {nombre}",
+                      lambda: self.rut.ejecutar(nombre, self._robot_rutinas(), log=self.log,
+                                                operador=self._operador))
+
+    def generar_columnas(self):
+        if not messagebox.askyesno(
+                "Generar columnas",
+                "Se calcula el punto de SOLTAR de COL2 a COL7 a partir del de COL1 "
+                "(28 mm más en X cada una). Si esas columnas ya tenían punto de soltar, "
+                "se reemplaza; sus puntos de paso se conservan. ¿Continuar?", parent=self.raiz):
+            return
+        try:
+            hechas = self.rut.generar_columnas()
+        except RU.ErrorRutina as e:
+            self.log(f"✗ {e}", "err")
+            return
+        self._guardar_rutinas()
+        self._refrescar_rutina()
+        self.log(f"✓ Calculadas: {', '.join(hechas)}. Valida cada una: Ir al paso, ajusta con jog "
+                 f"y Re-grabar.", "ok")
+
+    def _cambiar_sin_pinza(self):
+        self.rut.datos["sin_pinza"] = bool(self.var_sin_pinza.get())
+        self._guardar_rutinas()
+        self.log("Modo sin pinza: " + ("ACTIVADO, el operador pone y suelta la ficha"
+                                       if self.rut.datos["sin_pinza"] else "desactivado"))
 
     # =========================================================================
     # Inyeccion de fallas (demo de los criterios de la U2)

@@ -3,17 +3,16 @@
 ESPERA_HUMANO -> VALIDA -> DECIDE -> TOMA -> SUELTA -> VERIFICA -> (FIN | ESPERA_HUMANO)
 Cualquier error -> PAUSA (el robot no se mueve hasta confirmar).
 
-Los movimientos del robot NO están escritos aquí: el orquestador llama
-subrutinas enseñadas (programas.json + los puntos del pendant), como el
-programa maestro de un robot industrial. Ver programa.py.
+Los movimientos del robot NO están escritos aquí: el orquestador es el
+programa maestro y solo encadena las rutinas enseñadas con el pendant
+(rutinas.json):  HOME -> TOMAR_FICHA -> COLn -> HOME. Ver rutinas.py.
 
 Uso:
     python orquestador.py --sim                juego simulado (teclado como cámara)
     python orquestador.py                      juego real (cámara y robot)
     python orquestador.py --calibrar           calibración cámara a robot (ArUco en la pinza)
     python orquestador.py --jugar 4            ciclo a ciegas: toma una ficha y la suelta en la columna 4
-    python orquestador.py --sub TOMAR_FICHA    ejecuta una subrutina suelta
-    python orquestador.py --sub SOLTAR_EN_COLUMNA --n 3
+    python orquestador.py --rutina COL3        ejecuta una rutina suelta
     python orquestador.py --colores            lectura en vivo para ajustar los colores
 """
 from __future__ import annotations
@@ -23,36 +22,42 @@ import json
 import time
 
 import conecta4 as c4
-from programa import ErrorPrograma, Programa
+from rutinas import ErrorRutina, Rutinas
 
 CUADROS_FALLIDOS_MAX = 30          # ~1 s sin imagen -> PAUSA con el motivo
 ESTADOS = ("ESPERA_HUMANO", "VALIDA", "DECIDE", "TOMA", "SUELTA", "VERIFICA", "FIN", "PAUSA")
 
 
 class Juego:
-    def __init__(self, cfg, robot, leer_tablero, log=print, programa=None, reanudar=None):
-        """programa: el ejecutor de subrutinas (por defecto, programas.json).
+    def __init__(self, cfg, robot, leer_tablero, log=print, rutinas=None, reanudar=None,
+                 operador=input):
+        """rutinas: las rutinas enseñadas (por defecto, rutinas.json; en el modo
+        simulado, unas aproximadas de config.json).
         reanudar: función que se llama en PAUSA; si devuelve True se repite el
         estado que falló (tras un paro de emergencia + CLEAR, por ejemplo). Sin
         ella, PAUSA termina la partida."""
         self.cfg, self.robot, self.leer, self.log = cfg, robot, leer_tablero, log
-        self.prog = programa or Programa.desde_archivos(
-            robot, cfg, log=log, simulado=type(robot).__name__ == "RobotSimulado")
+        if rutinas is None:
+            simulado = type(robot).__name__ == "RobotSimulado"
+            rutinas = Rutinas.desde_config(cfg) if simulado else Rutinas.cargar(config=cfg)
+        self.rut = rutinas
+        self.operador = operador
         self.reanudar = reanudar
         self.t = c4.tablero_vacio()
         self.estado = "ESPERA_HUMANO" if cfg["empieza"] == "humano" else "DECIDE"
         self.columna = None
         self._antes_de_pausa = None
 
-    # ------------------------------------------------ movimientos (subrutinas)
-    def _sub(self, cual, defecto):
-        return self.cfg.get("subrutinas_juego", {}).get(cual, defecto)
+    # ------------------------------------------------ movimientos (rutinas)
+    def _rutina(self, nombre):
+        self.rut.ejecutar(nombre, self.robot, log=self.log, operador=self.operador)
 
     def tomar_ficha(self):
-        self.prog.ejecutar(self._sub("tomar", "TOMAR_FICHA"))
+        self._rutina("TOMAR_FICHA")
 
     def soltar_en(self, col):
-        self.prog.ejecutar(self._sub("soltar", "SOLTAR_EN_COLUMNA"), n=col + 1)
+        self._rutina(f"COL{col + 1}")
+        self._rutina("HOME")
 
     # ------------------------------------------------ un paso de la máquina
     def paso(self):
@@ -108,7 +113,11 @@ class Juego:
         return False
 
     def jugar(self):
-        self.prog.ejecutar("INICIO")
+        falta = self.rut.faltantes()
+        if falta:
+            self.log(f"Faltan puntos en las rutinas: {', '.join(falta)}. Grábalos en el pendant.")
+            return "PAUSA"
+        self._rutina("HOME")
         while True:
             while self.estado not in ("FIN", "PAUSA"):
                 self.paso()
@@ -286,8 +295,7 @@ def main():
     ap.add_argument("--sim", action="store_true", help="juego simulado, sin robot ni cámara")
     ap.add_argument("--calibrar", action="store_true", help="calibración cámara a robot")
     ap.add_argument("--jugar", type=int, metavar="COL", help="ciclo a ciegas: toma y suelta en COL (1 a 7)")
-    ap.add_argument("--sub", metavar="NOMBRE", help="ejecuta una subrutina de programas.json")
-    ap.add_argument("--n", type=int, help="columna para las subrutinas que usan {n}")
+    ap.add_argument("--rutina", metavar="NOMBRE", help="ejecuta una rutina: HOME, TOMAR_FICHA, COL1..COL7")
     ap.add_argument("--colores", action="store_true", help="lectura en vivo para ajustar colores (sin robot)")
     a = ap.parse_args()
     cfg = json.load(open("config.json", encoding="utf-8"))
@@ -306,15 +314,15 @@ def main():
         robot.revisar_listo()
         if a.calibrar:
             calibrar(cfg, robot)
-        elif a.jugar or a.sub:
-            prog = Programa.desde_archivos(robot, cfg)
-            nombre = a.sub or "JUGADA"
-            n = a.jugar or a.n
-            prog.ejecutar(nombre, **({"n": n} if n else {}))
+        elif a.jugar or a.rutina:
+            rut = Rutinas.cargar(config=cfg)
+            nombres = [a.rutina] if a.rutina else ["TOMAR_FICHA", f"COL{a.jugar}", "HOME"]
+            for nombre in nombres:
+                rut.ejecutar(nombre, robot)
             print("Terminado")
         else:
             print(Juego(cfg, robot, lector_camara(cfg), reanudar=preguntar_reanudar).jugar())
-    except (ErrorPrograma, Exception) as e:                # noqa: BLE001
+    except (ErrorRutina, Exception) as e:                  # noqa: BLE001
         print(f"Detenido: {e}")
     finally:
         robot.cerrar()

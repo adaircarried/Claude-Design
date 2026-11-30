@@ -1,0 +1,140 @@
+"""Rutinas fijas (HOME, TOMAR_FICHA, COL1..COL7) con el robot simulado."""
+import json, os, sys
+AQUI = os.path.dirname(__file__)
+sys.path.insert(0, os.path.join(AQUI, ".."))
+sys.path.insert(0, os.path.join(AQUI, "..", ".."))
+import pytest
+import conecta4 as c4
+import orquestador as oq
+import rutinas as RU
+from robot_adapter import RobotSimulado, RobotError
+
+CFG = json.load(open(os.path.join(AQUI, "..", "config.json"), encoding="utf-8"))
+
+
+def nuevas():
+    r = RU.Rutinas.desde_config(CFG)
+    r.datos["pinza"] = {"abierta": 90, "cerrada": 40}
+    return r
+
+
+def test_col_llega_arriba_baja_lento_suelta_y_sube():
+    r = nuevas(); robot = RobotSimulado(verbose=False)
+    p = r.pasos("COL4")[-1]
+    r.ejecutar("COL4", robot, log=lambda *a: None)
+    arriba = f"MOVL ({p['x']:.1f}, {p['y'] + 30:.1f}) mm"
+    abajo = f"MOVL ({p['x']:.1f}, {p['y']:.1f}) mm"
+    assert robot.historial == [arriba, abajo, "PINZA 90", arriba]
+
+
+def test_puntos_de_paso_de_una_columna_van_antes():
+    r = nuevas(); robot = RobotSimulado(verbose=False)
+    paso = RU.paso_punto("MOVL", 0, 0, 200.0, -120.0, 40)
+    r.pasos("COL7").insert(0, paso)
+    r.ejecutar("COL7", robot, log=lambda *a: None)
+    assert robot.historial[0] == "MOVL (200.0, -120.0) mm"
+    assert robot.historial[-2] == "PINZA 90"
+
+
+def test_tomar_ficha_en_el_orden_grabado():
+    r = nuevas(); robot = RobotSimulado(verbose=False)
+    r.ejecutar("TOMAR_FICHA", robot, log=lambda *a: None)
+    h = robot.historial
+    assert h[0] == "PINZA 90" and h[3] == "PINZA 40" and len(h) == 5
+
+
+def test_generar_columnas_desde_col1():
+    r = nuevas()
+    p1 = r.pasos("COL1")[-1]
+    via = RU.paso_punto("MOVL", 0, 0, 250.0, -100.0, 40)
+    r.pasos("COL5").insert(0, via)
+    hechas = r.generar_columnas()
+    assert hechas == [f"COL{k}" for k in range(2, 8)]
+    for k in range(2, 8):
+        pk = r.pasos(f"COL{k}")[-1]
+        assert pk["x"] == pytest.approx(p1["x"] + 28 * (k - 1), abs=0.1)
+        assert pk["y"] == pytest.approx(p1["y"], abs=0.1)
+        assert pk.get("generado")
+    assert r.pasos("COL5")[0] == via                       # el punto de paso se conserva
+    assert r.por_validar() == [f"COL{k}" for k in range(2, 8)]
+
+
+def test_generar_sin_col1_avisa():
+    r = RU.Rutinas(None, None, CFG)
+    with pytest.raises(RU.ErrorRutina, match="COL1"):
+        r.generar_columnas()
+
+
+def test_rutina_vacia_se_detecta_antes_de_mover():
+    r = nuevas(); r.datos["rutinas"]["COL5"] = []
+    robot = RobotSimulado(verbose=False)
+    assert r.faltantes() == ["COL5"]
+    with pytest.raises(RU.ErrorRutina, match="COL5"):
+        r.ejecutar("COL5", robot, log=lambda *a: None)
+    assert robot.historial == []
+
+
+def test_modo_sin_pinza():
+    r = nuevas(); r.datos["sin_pinza"] = True
+    robot = RobotSimulado(verbose=False); avisos = []
+    r.ejecutar("TOMAR_FICHA", robot, log=lambda *a: None, operador=avisos.append)
+    r.ejecutar("COL6", robot, log=lambda *a: None, operador=avisos.append)
+    assert not any(h.startswith("PINZA") for h in robot.historial)
+    assert any("columna 6" in a for a in avisos)
+
+
+def test_movj_que_cruzaria_el_tablero_se_rechaza_antes_de_mover():
+    r = nuevas(); robot = RobotSimulado(verbose=False)
+    toma = r.pasos("TOMAR_FICHA")[2]
+    robot.q = (toma["q1"], toma["q2"])          # en la estación, a la altura del tablero
+    p4 = r.pasos("COL4")[-1]
+    r.datos["rutinas"]["HOME"] = [RU.paso_punto("MOVJ", p4["q1"], p4["q2"], p4["x"], p4["y"], 40)]
+    n = len(robot.historial)
+    with pytest.raises(RU.ErrorRutina, match="tablero"):
+        r.ejecutar("HOME", robot, log=lambda *a: None)
+    assert len(robot.historial) == n
+
+
+def test_las_7_columnas_sin_tocar_el_tablero():
+    for n in range(1, 8):
+        r = nuevas(); robot = RobotSimulado(verbose=False)
+        for nombre in ("HOME", "TOMAR_FICHA", f"COL{n}", "HOME"):
+            r.ejecutar(nombre, robot, log=lambda *a: None)
+
+
+def test_importa_los_puntos_del_sistema_anterior(tmp_path):
+    viejos = {n: {"q1": 1.0, "q2": -90.0, "x": 100.0 + i, "y": -150.0}
+              for i, n in enumerate(["home", "aprox_toma", "toma", "seguro", "col1", "col3"])}
+    (tmp_path / "puntos.json").write_text(json.dumps(viejos))
+    r = RU.Rutinas.cargar(str(tmp_path / "rutinas.json"), CFG, str(tmp_path / "puntos.json"))
+    assert [p["tipo"] for p in r.pasos("TOMAR_FICHA")] == ["PINZA", "MOVJ", "MOVL", "PINZA", "MOVL"]
+    assert r.faltantes() == ["COL2", "COL4", "COL5", "COL6", "COL7"]
+    r.guardar()
+    assert RU.Rutinas.cargar(str(tmp_path / "rutinas.json"), CFG).pasos("COL3")[0]["x"] == 105.0
+
+
+def test_caja_del_tablero():
+    c = RU.caja_tablero({"x_col1": 126.0, "y_fila1": 30.0})
+    assert c == {"x_min": 105.0, "x_max": 315.0, "y_max": 182.0}
+
+
+def test_reanuda_tras_una_pausa():
+    """Paro de emergencia a mitad de la toma: PAUSA, el operador corrige y la
+    partida sigue hasta el final."""
+    class RobotQueFallaUnaVez(RobotSimulado):
+        fallo = True
+        def pinza(self, g):
+            if self.fallo and g == 40:
+                self.fallo = False
+                raise RobotError("PARO_EMERGENCIA")
+            super().pinza(g)
+    oq.time.sleep = lambda s: None
+    import random; random.seed(5)
+    robot = RobotQueFallaUnaVez(verbose=False)
+    pausas = []; ref = [None]
+    ref[0] = oq.Juego(dict(CFG, profundidad_minimax=3), robot,
+                      oq.lector_simulado(ref, lambda t: random.choice(c4.columnas_validas(t))),
+                      log=lambda *a: None, rutinas=nuevas(),
+                      reanudar=lambda e: pausas.append(e) or True)
+    assert ref[0].jugar() == "FIN"
+    assert pausas == ["TOMA"]

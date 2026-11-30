@@ -101,13 +101,15 @@ universitario de Control de Robots, con tres parciales evaluados.
 - Sin finales de carrera: se sigue con SETZERO (pose q1 = 0, q2 = -90).
 - Tablero a 140 mm de la pared (col 1 en x = 126, col 7 en x = 294, marco de la
   base); estacion de toma entre la pared y el tablero (x ~ 70, y ~ 199).
-- Subrutinas ensenadas en `pc/u3/programas.json` sobre los puntos del pendant
-  (`home`, `aprox_toma`, `toma`, `seguro`, `col1`..`col7`); el orquestador las
-  llama. Sobre la estacion la ficha no sube mas de ~260 mm de la mesa (codo
-  plegado al limite): `seguro` va arriba y hacia el tablero. La PC revisa
-  cada MOVJ contra la caja del tablero antes de mandarlo.
+- Rutinas FIJAS en `pc/u3/rutinas.json` (`rutinas.py`), editadas en el panel
+  Rutinas del pendant: HOME, TOMAR_FICHA, COL1..COL7, cada una con sus puntos
+  en orden. En una COL el ultimo punto es el de soltar: llega 30 mm arriba,
+  baja lento, suelta y sube. "Generar" calcula COL2..COL7 desde COL1 (+28 mm,
+  marcados por validar). Maestro: HOME -> TOMAR_FICHA -> COLn -> HOME. La PC
+  revisa cada MOVJ contra la caja del tablero. Modo sin pinza en el mismo json.
+  Sobre la estacion la ficha no sube mas de ~260 mm de la mesa.
 - Pinza: se calibra desde el pendant (+-5 grados y "Guardar como ABIERTA /
-  CERRADA"); los angulos viven en `programas.json`. El firmware no mueve el
+  CERRADA"); los angulos viven en `rutinas.json`. El firmware no mueve el
   servo al encender (`GRIP_OPEN_AT_BOOT 0`).
 - Sin simulador ni PlatformIO en la nube: el firmware se verifica con stubs
   (`-Wall -Wextra -Werror`, core 2.x y 3.x) y los tests nativos.
