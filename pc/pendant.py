@@ -243,38 +243,43 @@ class Pendant:
         # Calibracion a mano: se mueve el servo de 5 en 5 grados viendo la pinza
         # y se guarda el angulo de abierta y el de cerrada, sean los que sean
         # (el servo no dice donde esta: no hay forma de "leer" la posicion).
-        fg = ttk.LabelFrame(f, text="Pinza (servo SG90)", padding=6)
+        fg = ttk.LabelFrame(f, text="Pinza (servo MG90S)", padding=6)
         fg.pack(fill="x", pady=(0, 6))
         guardado = self.rut.datos["pinza"]
         self.pinza_abierta = tk.IntVar(value=guardado.get("abierta", 90))
         self.pinza_cerrada = tk.IntVar(value=guardado.get("cerrada", 90))
         self.pinza_libre = tk.IntVar(value=90)
         ttk.Label(fg, text="Ángulo", width=8).grid(row=0, column=0, sticky="w")
-        ttk.Button(fg, text="−5", width=4, command=lambda: self.paso_pinza(-5)).grid(row=0, column=1)
-        ttk.Spinbox(fg, from_=0, to=180, increment=1, textvariable=self.pinza_libre, width=5
-                    ).grid(row=0, column=2, padx=2, pady=2)
-        ttk.Button(fg, text="+5", width=4, command=lambda: self.paso_pinza(+5)).grid(row=0, column=3)
-        ttk.Button(fg, text="Mover", width=7, command=lambda: self.mover_pinza(self.pinza_libre, "Mover")
-                   ).grid(row=0, column=4, padx=2)
-        ttk.Button(fg, text="Soltar", width=7, command=self.soltar_pinza
-                   ).grid(row=0, column=5, padx=2)
+        # ±5 para acercarse, ±1 para el último tramo al cerrar sobre la ficha
+        for col, d in ((1, -5), (2, -1), (4, +1), (5, +5)):
+            ttk.Button(fg, text=f"{d:+d}".replace("-", "−"), width=3,
+                       command=lambda d=d: self.paso_pinza(d)).grid(row=0, column=col)
+        ttk.Spinbox(fg, from_=0, to=180, increment=1, textvariable=self.pinza_libre, width=4
+                    ).grid(row=0, column=3, padx=1, pady=2)
+        ttk.Button(fg, text="Mover", width=6, command=lambda: self.mover_pinza(self.pinza_libre, "Mover")
+                   ).grid(row=0, column=6, padx=1)
+        ttk.Button(fg, text="Soltar", width=6, command=self.soltar_pinza
+                   ).grid(row=0, column=7, padx=1)
         fb = ttk.Frame(fg)
-        fb.grid(row=1, column=0, columnspan=6, sticky="ew", pady=(2, 4))
+        fb.grid(row=1, column=0, columnspan=8, sticky="ew", pady=(2, 4))
         ttk.Button(fb, text="Guardar como ABIERTA", command=lambda: self.guardar_pinza("abierta")
                    ).pack(side="left", expand=True, fill="x", padx=1)
         ttk.Button(fb, text="Guardar como CERRADA", command=lambda: self.guardar_pinza("cerrada")
                    ).pack(side="left", expand=True, fill="x", padx=1)
-        ttk.Button(fg, text="Probar servo (90 → 60 → 90 → 120, y lo suelta)", command=self.probar_servo
-                   ).grid(row=4, column=0, columnspan=6, sticky="ew", pady=(4, 0))
+        ttk.Button(fg, text="Probar servo SIN la pinza montada (90→60→90→120)",
+                   command=self.probar_servo).grid(row=4, column=0, columnspan=8, sticky="ew", pady=(4, 0))
+        ttk.Label(fg, text="Si zumba fuerte: Soltar al instante y regresa 2-3°. "
+                           "Sin órdenes, se suelta solo a los 45 s.",
+                  foreground="#666", wraplength=330).grid(row=5, column=0, columnspan=8, sticky="w")
         for fila, (texto, var, accion) in enumerate((
                 ("Abierta", self.pinza_abierta, "Abrir"),
                 ("Cerrada", self.pinza_cerrada, "Cerrar")), start=2):
             ttk.Label(fg, text=texto, width=8).grid(row=fila, column=0, sticky="w")
             ttk.Label(fg, textvariable=var, width=4, font=("Consolas", 10, "bold")
-                      ).grid(row=fila, column=2)
-            ttk.Label(fg, text="°").grid(row=fila, column=3, sticky="w")
+                      ).grid(row=fila, column=3)
+            ttk.Label(fg, text="°").grid(row=fila, column=4, sticky="w")
             ttk.Button(fg, text=accion, width=7, command=lambda v=var, a=accion: self.mover_pinza(v, a)
-                       ).grid(row=fila, column=4, padx=2, pady=1)
+                       ).grid(row=fila, column=6, padx=2, pady=1)
 
         # --- Rutinas (U3): HOME, TOMAR_FICHA, COL1..COL7 con sus puntos -------
         fr = ttk.LabelFrame(f, text="Rutinas (programa del robot)", padding=6)

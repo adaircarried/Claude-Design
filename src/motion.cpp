@@ -583,6 +583,17 @@ void TaskMotion(void *pv)
     for (;;) {
         sv_estop_poll();                 /* hongo de paro: ver supervisor.cpp */
 
+#if GRIP_AUTO_RELEASE_MS > 0
+        /* Ver GRIP_AUTO_RELEASE_MS en config.h: un servo no se queda con
+         * fuerza indefinidamente. No durante EXEC_GRIP: ahi acaba de moverse. */
+        if (g_exec != EXEC_GRIP && !gripper_is_released() &&
+            gripper_ms_since_write() >= GRIP_AUTO_RELEASE_MS) {
+            gripper_release();
+            report_printf("EVT PINZA_SUELTA: %lu s sin ordenes, servo sin fuerza para "
+                          "que no se caliente\n", (unsigned long)(GRIP_AUTO_RELEASE_MS / 1000UL));
+        }
+#endif
+
         if (sv_abort_requested()) {
             if (sv_get_fault() == FAULT_EMERGENCY) motion_emergency_stop();
             else                                   motion_decelerate_stop();

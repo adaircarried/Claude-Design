@@ -236,8 +236,9 @@
 /* ===========================================================================
  * 6c. PINZA (U3)          <<< AJUSTAR GRIP_OPEN_DEG Y GRIP_CLOSED_DEG >>>
  * ===========================================================================
- * Servo SG90 en PIN_GRIPPER_SERVO, alimentado por el LM2596 a 5.0 V (nunca
- * desde el ESP32). PWM de 50 Hz generado por el periferico LEDC, que es
+ * Servo MG90S (engranes de metal; el SG90 original se quemo el 29 nov por
+ * quedarse trabado contra el tope) en PIN_GRIPPER_SERVO, alimentado por el
+ * LM2596 a 5.0 V (nunca desde el ESP32). PWM de 50 Hz generado por el periferico LEDC, que es
  * independiente del que usa FastAccelStepper para los pasos.
  *
  * Los angulos de abierto y cerrado se encuentran a mano con la consola:
@@ -263,6 +264,14 @@
                                            suelto, sin fuerza. Es la forma de
                                            callar un servo trabado que zumba
                                            sin desconectarlo                  */
+/* AUTO-SOLTAR (leccion del SG90): si pasan GRIP_AUTO_RELEASE_MS sin una orden
+ * nueva de pinza, TaskMotion corta los pulsos y el servo queda suelto. Un
+ * servo trabado contra un tope o apretando de mas consume su corriente de
+ * bloqueo todo el tiempo y se quema en minutos; asi no puede quedarse asi
+ * olvidado. En el juego la pinza solo sujeta la ficha entre TOMAR_FICHA y
+ * la columna (unos segundos), y cada rutina vuelve a mandar Abrir/Cerrar.
+ * 0 = desactivado. */
+#define GRIP_AUTO_RELEASE_MS    45000UL
 #define GRIP_OPEN_AT_BOOT       0       /* 1 = al arrancar va a GRIP_OPEN_DEG.
                                            En 0 hasta calibrar la pinza: un
                                            angulo equivocado al encender forzaria

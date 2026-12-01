@@ -112,9 +112,13 @@ universitario de Control de Robots, con tres parciales evaluados.
   marcados por validar). Maestro: HOME -> TOMAR_FICHA -> COLn -> HOME. La PC
   revisa cada MOVJ contra la caja del tablero. Modo sin pinza en el mismo json.
   Sobre la estacion la ficha no sube mas de ~260 mm de la mesa.
-- Pinza: se calibra desde el pendant (+-5 grados y "Guardar como ABIERTA /
-  CERRADA"); los angulos viven en `rutinas.json`. El firmware no mueve el
-  servo al encender (`GRIP_OPEN_AT_BOOT 0`).
+- Pinza: se calibra desde el pendant (+-5 y +-1 grados y "Guardar como
+  ABIERTA / CERRADA"); los angulos viven en `rutinas.json`. El firmware no
+  mueve el servo al encender (`GRIP_OPEN_AT_BOOT 0`).
+- El SG90 se quemo (29 nov) por quedarse trabado contra el tope zumbando.
+  Reemplazo: **MG90S** (engranes de metal, 1 dic). Proteccion nueva:
+  `GRIP_AUTO_RELEASE_MS` (45 s sin ordenes de pinza -> servo suelto, aviso
+  `EVT PINZA_SUELTA`). En el juego la pinza solo sujeta unos segundos.
 - Sin simulador ni PlatformIO en la nube: el firmware se verifica con stubs
   (`-Wall -Wextra -Werror`, core 2.x y 3.x) y los tests nativos.
 

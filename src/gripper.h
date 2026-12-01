@@ -19,3 +19,4 @@ void    gripper_write(uint8_t deg);         /* sin validar: valida antes   */
 uint8_t gripper_get(void);                  /* ultimo angulo mandado       */
 void    gripper_release(void);              /* sin pulsos: servo suelto    */
 bool    gripper_is_released(void);
+uint32_t gripper_ms_since_write(void);      /* desde el ultimo gripper_write */

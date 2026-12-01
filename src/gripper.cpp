@@ -19,6 +19,7 @@
  * -------------------------------------------------------------------------*/
 static uint8_t g_deg = GRIP_OPEN_DEG;
 static bool    g_released = true;          /* sin pulsos hasta el primer GRIP */
+static uint32_t g_write_ms = 0;            /* millis() de la ultima orden     */
 
 static uint32_t deg_to_duty(uint8_t deg)
 {
@@ -51,6 +52,7 @@ void gripper_write(uint8_t deg)
     if (deg > 180) deg = 180;
     g_deg = deg;
     g_released = false;
+    g_write_ms = millis();
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
     ledcWrite(PIN_GRIPPER_SERVO, deg_to_duty(deg));
 #else
@@ -60,6 +62,7 @@ void gripper_write(uint8_t deg)
 
 uint8_t gripper_get(void) { return g_deg; }
 bool    gripper_is_released(void) { return g_released; }
+uint32_t gripper_ms_since_write(void) { return millis() - g_write_ms; }
 
 /* Ciclo de trabajo 0 = sin pulsos. Un servo de modelismo sin pulsos deja de
  * corregir su posicion: queda suelto y deja de consumir corriente. Si estaba
