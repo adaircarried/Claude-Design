@@ -59,7 +59,7 @@ def datos_vacios() -> dict:
     return {
         "_nota": "Rutinas del robot. Se editan desde el pendant (panel Rutinas).",
         "pinza": {"abierta": 90, "cerrada": 90},
-        "velocidad": {"traslado": 60, "bajada": 15},
+        "velocidad": {"traslado": 60, "bajada": 15, "limite": 100},
         "sin_pinza": False,
         "rutinas": {n: [] for n in NOMBRES},
     }
@@ -115,6 +115,7 @@ class Rutinas:
             self.datos.setdefault("rutinas", {}).setdefault(n, [])
         self.datos.setdefault("pinza", {"abierta": 90, "cerrada": 90})
         self.datos.setdefault("velocidad", {"traslado": 60, "bajada": 15})
+        self.datos["velocidad"].setdefault("limite", 100)
         self.datos.setdefault("sin_pinza", False)
         self.ruta = ruta
         self.config = config or {}
@@ -308,9 +309,9 @@ class Rutinas:
             log(f"{pref} {t} ({p['x']:.1f}, {p['y']:.1f})")
             if t == "MOVJ":
                 self._revisar_movj(robot, p["q1"], p["q2"])
-                robot.movj(p["q1"], p["q2"], p["vel"])
+                robot.movj(p["q1"], p["q2"], self.vel(p["vel"]))
             else:
-                robot.movl(p["x"], p["y"], p["vel"])
+                robot.movl(p["x"], p["y"], self.vel(p["vel"]))
         elif t == "PINZA":
             if self.datos["sin_pinza"]:
                 log(f"{pref} PINZA {p['accion']} (modo sin pinza: se omite)")
@@ -337,8 +338,14 @@ class Rutinas:
             robot.pinza(self.datos["pinza"]["abierta"])
         self._mover(robot, "MOVL", p["x"], p["y"] + ALTURA_APROX_MM, v["traslado"], "sube")
 
-    @staticmethod
-    def _mover(robot, tipo, x, y, vel, _txt=""):
+    def vel(self, v) -> int:
+        """Velocidad de un paso, recortada al límite de la rutina. Bajar el
+        límite baja también la aceleración (el firmware la escala con la
+        velocidad): menos fuerza sobre la banda del codo, menos patinado."""
+        return max(1, min(int(v), int(self.datos["velocidad"]["limite"])))
+
+    def _mover(self, robot, tipo, x, y, vel, _txt=""):
+        vel = self.vel(vel)
         if tipo == "MOVL":
             robot.movl(x, y, vel)
         else:

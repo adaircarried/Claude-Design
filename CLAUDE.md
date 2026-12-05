@@ -146,6 +146,22 @@ universitario de Control de Robots, con tres parciales evaluados.
   280/289): el antebrazo gira con el brazo, **sin acople** hombro-codo. El
   dispensador se alcanza (algo estirado; quedan ~8 mm de radio hasta R_MAX).
 
+## Sin topes y con banda que patina (5 dic 2026)
+
+- No hay tiempo para topes ni marcas. **"Corregir cero aqui"** (pendant,
+  panel Rutinas): se elige un punto GRABADO (no calculado), "Ir al paso", se
+  corrige con jog hasta que la ficha quede exacta y se manda SETZERO con los
+  angulos de ese punto. Re-alinea todos los puntos tras un mal cero o un
+  patinazo de la banda. Rechaza correcciones de mas de 10 grados.
+- `MOVJ_ACCEL_MIN_PCT` (config.h): la aceleracion del MOVJ se escala con su %
+  de velocidad (piso 25 %). Antes un MOVJ lento arrancaba igual de brusco.
+- "Vel. max %" del panel Rutinas (`velocidad.limite` en rutinas.json):
+  recorta la velocidad de todos los pasos; la bajada lenta no cambia.
+- Camara: por defecto exposicion y balance automaticos (imagen normal). Fijos
+  solo si con --colores el color cambia entre jugadas.
+- Dispensador reimpreso del lado lejano, mas largo y mas alto (recomendado:
+  ficha a ~340 de la pared del robot y ~400 de la mesa).
+
 ## Pendientes para la U3
 
 - **La polea del codo patina en ciertas posiciones** (reportado el 30 oct).

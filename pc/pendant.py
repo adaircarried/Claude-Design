@@ -295,6 +295,12 @@ class Pendant:
         self.var_sin_pinza = tk.BooleanVar(value=self.rut.datos["sin_pinza"])
         ttk.Checkbutton(arriba, text="Sin pinza", variable=self.var_sin_pinza,
                         command=self._cambiar_sin_pinza).pack(side="left", padx=4)
+        # Límite de velocidad de TODAS las rutinas (y con ella la aceleración):
+        # bajarlo cuida la banda del codo, que patina con los tirones.
+        self.var_vel_lim = tk.IntVar(value=self.rut.datos["velocidad"]["limite"])
+        ttk.Label(arriba, text="Vel. máx %").pack(side="left", padx=(6, 1))
+        ttk.Spinbox(arriba, from_=10, to=100, increment=5, width=4, textvariable=self.var_vel_lim,
+                    command=self._cambiar_vel_lim).pack(side="left")
         self.lb_ayuda_rut = ttk.Label(fr, foreground="gray", wraplength=430, justify="left")
         self.lb_ayuda_rut.pack(fill="x", pady=(4, 2))
         self.lst_pasos = tk.Listbox(fr, height=7, font=("Consolas", 9), exportselection=False)
@@ -313,6 +319,8 @@ class Pendant:
                 ttk.Button(fb, text=t, width=8, command=fn).pack(side="left", expand=True, fill="x", padx=1)
         ttk.Button(fr, text="Generar COL2 a COL7 desde el punto de soltar de COL1",
                    command=self.generar_columnas).pack(fill="x", pady=(4, 0))
+        ttk.Button(fr, text="Corregir cero aquí (el robot está EXACTO en el punto seleccionado)",
+                   command=self.corregir_cero).pack(fill="x", pady=(4, 0))
         self.lb_rut = ttk.Label(fr, wraplength=430, justify="left")
         self.lb_rut.pack(fill="x", pady=(3, 0))
         self._refrescar_rutina()
@@ -888,6 +896,54 @@ class Pendant:
         for f in fuera:
             self.log(f"✗ {f}: el brazo no llega. Acerca el tablero a la pared o súbelo, "
                      f"y vuelve a grabar COL1.", "err")
+
+    def _cambiar_vel_lim(self):
+        try:
+            v = max(10, min(100, int(self.var_vel_lim.get())))
+        except (ValueError, tk.TclError):
+            return
+        self.rut.datos["velocidad"]["limite"] = v
+        self._guardar_rutinas()
+        self.log(f"Rutinas: velocidad máxima {v} %")
+
+    CORRECCION_MAX_DEG = 10.0     # más que esto: casi seguro es el punto equivocado
+
+    def corregir_cero(self):
+        """Re-cero con un punto grabado como referencia, sin topes ni marcas.
+
+        El punto guardado dice qué ángulos TIENE el brazo cuando la ficha está
+        en ese lugar. Si después de 'Ir al paso' la ficha quedó corrida (cero
+        mal hecho o la banda patinó), se corrige con jog hasta que quede
+        exacta y se le dice al robot: "ahora estás en esos ángulos" (SETZERO
+        con los ángulos del punto). Todos los demás puntos quedan alineados."""
+        nombre, i = self.rut_nombre.get(), self._paso_sel()
+        pasos = self.rut.pasos(nombre)
+        if i is None or not RU.es_movimiento(pasos[i]):
+            self.log("✗ Selecciona en la lista el punto que usarás de referencia", "err")
+            return
+        p, st, r = pasos[i], self.est, self.robot
+        if not r or not st:
+            self.log("✗ Primero conecta el robot", "err")
+            return
+        if p.get("generado"):
+            self.log("✗ Ese punto es calculado, no grabado a mano: usa uno que hayas grabado", "err")
+            return
+        d1 = p["q1"] - r.pasos_a_grados(st.pasos1)
+        d2 = p["q2"] - r.pasos_a_grados(st.pasos2)
+        if max(abs(d1), abs(d2)) > self.CORRECCION_MAX_DEG:
+            self.log(f"✗ La corrección sería de {d1:+.1f}° / {d2:+.1f}°: demasiado grande. "
+                     f"¿Seleccionaste el punto correcto? Si el cero está muy mal, haz SETZERO "
+                     f"en la pose de referencia primero.", "err")
+            return
+        if not messagebox.askyesno(
+                "Corregir cero",
+                f"¿La ficha está EXACTAMENTE donde debe ir en el paso {i + 1} de {nombre}?\n\n"
+                f"El robot pasará a considerar que está en q1 = {p['q1']:.2f}°, q2 = {p['q2']:.2f}° "
+                f"(corrección {d1:+.2f}° / {d2:+.2f}°). Todos los puntos quedan alineados "
+                f"con este.", parent=self.raiz):
+            return
+        self._en_hilo("Corregir cero", lambda: (r.fijar_cero(p["q1"], p["q2"]),
+                                                f"corregido {d1:+.2f}° / {d2:+.2f}°")[1])
 
     def _cambiar_sin_pinza(self):
         self.rut.datos["sin_pinza"] = bool(self.var_sin_pinza.get())

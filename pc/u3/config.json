@@ -101,8 +101,8 @@
     ]
   ],
   "camara_ajustes": {
-    "_nota": "Se ajustan en vivo con python orquestador.py --camara (+/- luz, A auto, W balance, G guardar); lo guardado va a config_local.json. -5 = 1/32 s; mas negativo = mas oscura.",
-    "exposicion": -5,
+    "_nota": "auto = la camara se ajusta sola, imagen normal. Si con --colores los colores cambian entre jugadas, fija la exposicion con python orquestador.py --camara (+/- y G). Lo guardado ahi va a config_local.json y manda sobre esto.",
+    "exposicion": "auto",
     "balance_blancos_K": "auto"
   },
   "confirmar_turno": true,

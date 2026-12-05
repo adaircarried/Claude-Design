@@ -157,3 +157,28 @@ def test_reanuda_tras_una_pausa():
                       reanudar=lambda e: pausas.append(e) or True)
     assert ref[0].jugar() == "FIN"
     assert pausas == ["TOMA"]
+
+
+def test_limite_de_velocidad_recorta_todos_los_pasos():
+    """5 dic: la banda del codo patina con los tirones. El límite de la rutina
+    recorta la velocidad (y, en el firmware, la aceleración) de cada paso."""
+    class Grabador(RobotSimulado):
+        def __init__(self):
+            super().__init__(verbose=False)
+            self.vels = []
+
+        def movj(self, q1, q2, vel=40):
+            self.vels.append(vel)
+            super().movj(q1, q2, vel)
+
+        def movl(self, x, y, vel=15):
+            self.vels.append(vel)
+            super().movl(x, y, vel)
+    r = nuevas()
+    r.datos["velocidad"]["limite"] = 30
+    robot = Grabador()
+    r.ejecutar("TOMAR_FICHA", robot, log=lambda *a: None)
+    r.ejecutar("COL4", robot, log=lambda *a: None)
+    assert robot.vels and max(robot.vels) <= 30
+    assert 15 in robot.vels                       # la bajada lenta no se toca
+    assert RU.Rutinas(None, None, CFG).datos["velocidad"]["limite"] == 100

@@ -208,7 +208,9 @@ static bool start_movj_steps(int32_t t1, int32_t t2, uint16_t pct)
     if (dm == 0) { g_exec = EXEC_IDLE; return false; }   /* ya estaba ahi */
 
     const uint32_t vmax = scale_speed(AXIS_MAX_SPEED_HZ, pct);
-    const uint32_t amax = AXIS_MAX_ACCEL;
+    /* Aceleracion proporcional a la velocidad pedida (ver MOVJ_ACCEL_MIN_PCT) */
+    const uint32_t apct = (pct > MOVJ_ACCEL_MIN_PCT) ? pct : MOVJ_ACCEL_MIN_PCT;
+    const uint32_t amax = (uint32_t)((uint64_t)AXIS_MAX_ACCEL * apct / 100U);
 
     const float k1 = (float)d1 / (float)dm;
     const float k2 = (float)d2 / (float)dm;

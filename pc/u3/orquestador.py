@@ -237,7 +237,7 @@ BALANCES = ["auto", 3000, 4000, 5000, 6500]
 
 
 def ajustes_camara(cfg) -> dict:
-    aj = {"exposicion": EXPOSICION_DEFECTO, "balance_blancos_K": "auto"}
+    aj = {"exposicion": "auto", "balance_blancos_K": "auto"}
     aj.update(cfg.get("camara_ajustes", {}))
     return aj
 

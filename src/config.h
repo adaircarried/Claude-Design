@@ -183,6 +183,10 @@
                                            Suave a proposito: el hombro levanta
                                            el brazo con el motor del codo
                                            incluido y va justo de par */
+/* 5 dic: la aceleracion de un MOVJ se escala con su % de velocidad, con este
+ * piso. Antes un MOVJ al 30 % arrancaba y frenaba igual de brusco que al 100 %,
+ * y esos tirones hacen saltar la banda del codo. Al 100 % no cambia nada. */
+#define MOVJ_ACCEL_MIN_PCT      25U
 #define JOG_SPEED_HZ            800U    /* JOG siempre lento, es manual      */
 #define JOG_ACCEL               4000U
 
