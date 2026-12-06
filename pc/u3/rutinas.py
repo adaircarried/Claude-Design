@@ -45,6 +45,7 @@ COLUMNAS = 7
 NOMBRES = ["HOME", "TOMAR_FICHA"] + [f"COL{k}" for k in range(1, COLUMNAS + 1)]
 
 ALTURA_APROX_MM = 30.0          # las COL llegan 30 mm arriba del punto de soltar
+TIEMPO_PINZA_MS = 600           # abrir/cerrar en este tiempo (suave, no avienta la ficha)
 MUESTRAS_MOVJ = 32
 HOLGURA_TABLERO_MM = 3.0
 RADIO_FICHA_MM = 12.0
@@ -58,7 +59,7 @@ class ErrorRutina(RuntimeError):
 def datos_vacios() -> dict:
     return {
         "_nota": "Rutinas del robot. Se editan desde el pendant (panel Rutinas).",
-        "pinza": {"abierta": 90, "cerrada": 90},
+        "pinza": {"abierta": 90, "cerrada": 90, "tiempo_ms": TIEMPO_PINZA_MS},
         "velocidad": {"traslado": 60, "bajada": 15, "limite": 100},
         "sin_pinza": False,
         "rutinas": {n: [] for n in NOMBRES},
@@ -114,6 +115,7 @@ class Rutinas:
         for n in NOMBRES:
             self.datos.setdefault("rutinas", {}).setdefault(n, [])
         self.datos.setdefault("pinza", {"abierta": 90, "cerrada": 90})
+        self.datos["pinza"].setdefault("tiempo_ms", TIEMPO_PINZA_MS)
         self.datos.setdefault("velocidad", {"traslado": 60, "bajada": 15})
         self.datos["velocidad"].setdefault("limite", 100)
         self.datos.setdefault("sin_pinza", False)
@@ -318,7 +320,7 @@ class Rutinas:
             else:
                 g = self.datos["pinza"]["abierta" if p["accion"] == "abrir" else "cerrada"]
                 log(f"{pref} PINZA {p['accion']} ({g}°)")
-                robot.pinza(g)
+                robot.pinza(g, self.tiempo_pinza())
         elif t == "ESPERA":
             import time
             log(f"{pref} ESPERA {p['ms']} ms")
@@ -335,8 +337,12 @@ class Rutinas:
             operador(f"Modo sin pinza: suelta TÚ la ficha roja en la columna {nombre[3:]} "
                      f"(Enter para seguir) ")
         else:
-            robot.pinza(self.datos["pinza"]["abierta"])
+            robot.pinza(self.datos["pinza"]["abierta"], self.tiempo_pinza())
         self._mover(robot, "MOVL", p["x"], p["y"] + ALTURA_APROX_MM, v["traslado"], "sube")
+
+    def tiempo_pinza(self) -> int:
+        """ms en que la pinza abre o cierra (rampa del firmware)."""
+        return int(self.datos["pinza"].get("tiempo_ms", TIEMPO_PINZA_MS))
 
     def vel(self, v) -> int:
         """Velocidad de un paso, recortada al límite de la rutina. Bajar el

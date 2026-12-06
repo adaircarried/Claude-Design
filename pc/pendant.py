@@ -268,6 +268,13 @@ class Pendant:
                    ).pack(side="left", expand=True, fill="x", padx=1)
         ttk.Button(fg, text="Probar servo SIN la pinza montada (90→60→90→120)",
                    command=self.probar_servo).grid(row=4, column=0, columnspan=8, sticky="ew", pady=(4, 0))
+        ft = ttk.Frame(fg)
+        ft.grid(row=6, column=0, columnspan=8, sticky="w", pady=(2, 0))
+        ttk.Label(ft, text="Abrir/cerrar en").pack(side="left")
+        self.pinza_tiempo = tk.IntVar(value=self.rut.datos["pinza"]["tiempo_ms"])
+        ttk.Spinbox(ft, from_=0, to=3000, increment=100, width=5, textvariable=self.pinza_tiempo,
+                    command=self._guardar_tiempo_pinza).pack(side="left", padx=2)
+        ttk.Label(ft, text="ms (0 = de golpe; más = más suave)").pack(side="left")
         ttk.Label(fg, text="Si zumba fuerte: Soltar al instante y regresa 2-3°. "
                            "Sin órdenes, se suelta solo a los 45 s.",
                   foreground="#666", wraplength=330).grid(row=5, column=0, columnspan=8, sticky="w")
@@ -409,6 +416,16 @@ class Pendant:
             return "terminada; el servo quedó suelto. ¿Se movió la pinza?"
         self._en_hilo("Prueba del servo", tarea)
 
+    def _tiempo_pinza(self) -> int:
+        try:
+            return max(0, min(3000, int(self.pinza_tiempo.get())))
+        except (tk.TclError, ValueError):
+            return 0
+
+    def _guardar_tiempo_pinza(self):
+        self.rut.datos["pinza"]["tiempo_ms"] = self._tiempo_pinza()
+        self._guardar_rutinas()
+
     def soltar_pinza(self):
         """Corta la senal del servo: queda suelto y deja de zumbar."""
         self._en_hilo("Pinza: soltar (sin fuerza)", lambda: self.robot.soltar_pinza())
@@ -467,7 +484,7 @@ class Pendant:
                     self._pinza_ocupada = False
                     return
             try:
-                self.robot.grip(ang)
+                self.robot.grip(ang, self._tiempo_pinza())
                 self.log(f"✓ Pinza en {ang}°", "ok")
             except ErrorRobot as e:
                 self.log(f"✗ Pinza {ang}°: rechazado por el robot, {P.nombre_error(e.codigo)}", "err")

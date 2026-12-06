@@ -235,7 +235,12 @@
  * micropaso: 0.0225 grados, 0.14 mm a 350 mm de alcance. Invisible.
  * -------------------------------------------------------------------------*/
 #define HOLD_DITHER_ENABLE      1
-#define HOLD_DITHER_MS          50
+/* 6 dic: era 50 ms con los dos ejes a la vez (20 tirones/s por eje: agitaba
+ * la pinza). Ahora es el periodo POR EJE y los ejes se turnan (el codo va a
+ * la mitad del periodo del hombro): 5 micropasos/s por eje y nunca juntos.
+ * Si el brazo empieza a ceder quieto (el driver alcanzo a bajar la
+ * corriente), bajar a 100. */
+#define HOLD_DITHER_MS          200
 
 /* ===========================================================================
  * 6c. PINZA (U3)          <<< AJUSTAR GRIP_OPEN_DEG Y GRIP_CLOSED_DEG >>>
@@ -262,7 +267,8 @@
                                            calibrar: no se mueve)             */
 #define GRIP_SETTLE_MS          300     /* el SG90 gira 60 grados en ~0.1 s:
                                            300 ms bastan para abrir o cerrar */
-#define GRIP_MAX_WAIT_MS        3000    /* espera maxima que acepta el comando */
+#define GRIP_MAX_WAIT_MS        3000    /* duracion maxima de un movimiento de
+                                           la pinza (rampa) que acepta GRIP   */
 #define GRIP_RELEASE_CODE       255     /* GRIP 255 (o GRIP OFF) = SOLTAR: deja
                                            de mandar pulsos y el servo queda
                                            suelto, sin fuerza. Es la forma de

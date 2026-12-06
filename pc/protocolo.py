@@ -164,7 +164,8 @@ def pl_pausa(ms: int) -> bytes:
     return struct.pack("<H", ms)
 
 def pl_pinza(grados: int, espera_ms: int = 0) -> bytes:
-    """u8 angulo del servo, u16 espera en ms (0 = la del firmware, 300 ms)."""
+    """u8 angulo del servo, u16 duracion en ms: el servo llega en ese tiempo,
+    grado a grado (0 = de golpe). Despues el firmware espera 300 ms mas."""
     return struct.pack("<BH", grados, espera_ms)
 
 

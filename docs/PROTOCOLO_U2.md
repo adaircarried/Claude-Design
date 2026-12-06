@@ -88,7 +88,7 @@ Tamaño total: `9 + N` bytes. Sin payload, 9 bytes.
 | `0x10` | `JOG` | 1 o 2 | `u32 pasos` (1–16 000); dirección en `FLAGS.DIR` | sí |
 | `0x11` | `MOVJ` | 0 | `i32 pasos_J1`, `i32 pasos_J2`, `u8 vel%` (absolutos) | sí |
 | `0x12` | `MOVL` | 0 | `i16 x`, `i16 y` en décimas de mm, `u8 vel%` | sí |
-| `0x13` | `GRIPPER` | 0 | `u8 ángulo`, `u16 espera_ms` (0 = 300 ms) | sí — **implementado en la U3** |
+| `0x13` | `GRIPPER` | 0 | `u8 ángulo`, `u16 duración_ms` (0 = de golpe) | sí — **implementado en la U3** |
 | `0x20` | `STOP` | 0 | — | **no: fuera de banda** |
 | `0x21` | `ENABLE` | 0 | — | no |
 | `0x22` | `DISABLE` | 0 | — | no |
@@ -115,9 +115,11 @@ Tamaño total: `9 + N` bytes. Sin payload, 9 bytes.
   o `MOVL`. Es deliberado, como el reset tras un paro en un robot industrial.
 - **`SETZERO`** sustituye al homing con finales de carrera: "la pose en la que
   estás ahora vale estos pasos". Ver §9.
-- **`GRIPPER`** (U3) mueve el servo y espera `espera_ms` antes del `DONE`,
-  porque un SG90 tarda unos 300 ms en cerrar: sin la espera el robot subiría
-  antes de sujetar la ficha. Va por la cola, en orden con los movimientos. Un
+- **`GRIPPER`** (U3) mueve el servo en `duración_ms`, grado a grado (0 = de
+  golpe), y luego espera 300 ms más antes del `DONE`, porque el servo no avisa
+  cuando llega: sin la espera el robot subiría antes de sujetar la ficha. Con
+  duración, abre y cierra suave y no avienta la ficha (6 dic: antes el campo
+  era solo una espera). Va por la cola, en orden con los movimientos. Un
   ángulo fuera de 0–180 responde `NACK FUERA_DE_RANGO`.
 
 ---

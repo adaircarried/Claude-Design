@@ -254,8 +254,9 @@ class Robot:
         self.esperar_fin(self.pinza(self.SOLTAR_PINZA, avisar=True), 3.0)
 
     def grip(self, grados: int, espera_ms: int = 0, timeout: float = 5.0) -> None:
-        """Mueve la pinza y espera el DONE (ErrorRobot si la rechaza)."""
-        self.esperar_fin(self.pinza(grados, espera_ms, avisar=True), timeout)
+        """Mueve la pinza y espera el DONE (ErrorRobot si la rechaza).
+        espera_ms: en cuánto tiempo llega (rampa del firmware; 0 = de golpe)."""
+        self.esperar_fin(self.pinza(grados, espera_ms, avisar=True), timeout + espera_ms / 1000.0)
 
     def esperar_fin(self, seq: int, timeout: float = 30.0, latido: bool = True) -> None:
         """Espera el DONE de una orden enviada con avisar=True.

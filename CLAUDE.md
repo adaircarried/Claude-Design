@@ -183,6 +183,16 @@ universitario de Control de Robots, con tres parciales evaluados.
   Tras cambiar L1/L2: `python migrar_puntos.py xy` recalcula x, y de cada
   punto de rutinas.json con sus angulos (si no, los MOVL se correrian).
 
+## Movimiento mas suave (6 dic 2026)
+
+- `HOLD_DITHER_MS` 50 -> 200 y por eje, alternando hombro y codo: antes los
+  dos ejes daban un micropaso juntos 20 veces/s y agitaban la pinza. Si el
+  brazo cede quieto, bajar a 100.
+- Pinza con rampa: el u16 de `GRIPPER` ahora es la DURACION del movimiento
+  (grado a grado en TaskMotion, EXEC_GRIP) y luego `GRIP_SETTLE_MS`; 0 = de
+  golpe. `pinza.tiempo_ms` en rutinas.json (600 por defecto), ajustable en el
+  pendant ("Abrir/cerrar en ... ms").
+
 ## Pendientes para la U3
 
 - **La polea del codo patina en ciertas posiciones** (reportado el 30 oct).

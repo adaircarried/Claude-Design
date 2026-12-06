@@ -32,12 +32,15 @@ typedef enum {
     EXEC_IDLE = 0,   /* esperando un setpoint                               */
     EXEC_POINT,      /* JOG o MOVJ en curso: solo hay que esperar           */
     EXEC_LINE,       /* MOVL en curso: hay que alimentar el target cada tick*/
-    EXEC_GRIP,       /* pinza moviendose: se espera GRIP_SETTLE_MS          */
+    EXEC_GRIP,       /* pinza moviendose (rampa) y luego GRIP_SETTLE_MS     */
     EXEC_STOPPING    /* frenando tras un abort                              */
 } ExecState_t;
 
 static ExecState_t g_exec = EXEC_IDLE;
 static uint32_t    g_grip_until_ms = 0;
+/* Rampa de la pinza: de g_grip_from a g_grip_to en g_grip_dur_ms */
+static uint8_t     g_grip_from = 0, g_grip_to = 0, g_grip_cmd = 0;
+static uint32_t    g_grip_t0_ms = 0, g_grip_dur_ms = 0;
 
 /* ---------------------------------------------------------------------------
  * AVISOS DE RESULTADO (U2)
@@ -72,21 +75,24 @@ static void hold_dither(void)
 {
 #if HOLD_DITHER_ENABLE
     static uint32_t last_ms = 0;
+    static uint8_t  turno = 0;                    /* eje al que le toca */
     static int8_t   sign[2] = { 1, 1 };
 
     if (!sv_drivers_enabled()) return;
     const uint32_t now = millis();
-    if ((uint32_t)(now - last_ms) < HOLD_DITHER_MS) return;
+    /* Cada medio periodo le toca a un eje, alternando: cada eje recibe un
+     * micropaso cada HOLD_DITHER_MS y nunca los dos a la vez. */
+    if ((uint32_t)(now - last_ms) < HOLD_DITHER_MS / 2U) return;
     last_ms = now;
 
     FastAccelStepper *ax[2] = { g_a1, g_a2 };
-    for (int i = 0; i < 2; ++i) {
-        if (ax[i]->isRunning()) continue;          /* este eje se esta moviendo */
-        ax[i]->setSpeedInHz(JOG_SPEED_HZ);
-        ax[i]->setAcceleration(JOG_ACCEL);
-        ax[i]->move(sign[i]);
-        sign[i] = (int8_t)-sign[i];
-    }
+    const uint8_t i = turno;
+    turno ^= 1U;
+    if (ax[i]->isRunning()) return;               /* este eje se esta moviendo */
+    ax[i]->setSpeedInHz(JOG_SPEED_HZ);
+    ax[i]->setAcceleration(JOG_ACCEL);
+    ax[i]->move(sign[i]);
+    sign[i] = (int8_t)-sign[i];
 #endif
 }
 
@@ -536,19 +542,27 @@ static void dispatch(const Setpoint_t *sp)
         break;
 
     case MOTION_GRIPPER: {
-        /* aux = angulo; target_a = espera en ms (0 = GRIP_SETTLE_MS). El
-         * brazo no se mueve mientras tanto: los dos ejes siguen sostenidos. */
+        /* aux = angulo; target_a = DURACION del movimiento en ms (0 = de golpe).
+         * Con duracion, el servo avanza grado a grado en ese tiempo: abre y
+         * cierra suave, sin aventar la ficha. Despues se esperan
+         * GRIP_SETTLE_MS a que el servo termine de llegar. El brazo no se
+         * mueve mientras tanto: los dos ejes siguen sostenidos. */
         if (!gripper_angle_valid(sp->aux)) {
             report_printf("ERR GRIP_RANGO %ld fuera de [%d, %d]\n",
                           (long)sp->aux, GRIP_MIN_DEG, GRIP_MAX_DEG);
             sp_fail(ERR_FUERA_DE_RANGO);
             break;
         }
-        const uint32_t wait = (sp->target_a > 0.5f) ? (uint32_t)sp->target_a : GRIP_SETTLE_MS;
-        gripper_write((uint8_t)sp->aux);
-        g_grip_until_ms = millis() + wait;
+        const uint32_t dur = (sp->target_a > 0.5f) ? (uint32_t)sp->target_a : 0U;
+        g_grip_from  = gripper_get();      /* ultimo angulo mandado */
+        g_grip_to    = (uint8_t)sp->aux;
+        g_grip_t0_ms = millis();
+        g_grip_dur_ms = dur;
+        g_grip_cmd   = (dur > 0U) ? g_grip_from : g_grip_to;
+        gripper_write(g_grip_cmd);
+        g_grip_until_ms = g_grip_t0_ms + dur + GRIP_SETTLE_MS;
         g_exec = EXEC_GRIP;
-        report_printf("OK GRIP %ld grados, espera %lu ms\n", (long)sp->aux, (unsigned long)wait);
+        report_printf("OK GRIP %ld grados en %lu ms\n", (long)sp->aux, (unsigned long)dur);
         break;
     }
 
@@ -632,6 +646,13 @@ void TaskMotion(void *pv)
             break;
 
         case EXEC_GRIP:
+            if (g_grip_cmd != g_grip_to) {          /* rampa en curso */
+                const uint32_t t = millis() - g_grip_t0_ms;
+                const int32_t  d = (int32_t)g_grip_to - (int32_t)g_grip_from;
+                const uint8_t  a = (t >= g_grip_dur_ms) ? g_grip_to
+                                 : (uint8_t)((int32_t)g_grip_from + d * (int32_t)t / (int32_t)g_grip_dur_ms);
+                if (a != g_grip_cmd) { g_grip_cmd = a; gripper_write(a); }
+            }
             if ((int32_t)(millis() - g_grip_until_ms) >= 0) {
                 g_exec = EXEC_IDLE;
                 sp_done();

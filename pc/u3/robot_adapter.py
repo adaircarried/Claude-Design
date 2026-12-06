@@ -5,7 +5,7 @@ subrutinas no sepan si hablan con el robot real o con uno simulado:
 
     movj(q1, q2, vel)     articular, grados             (marco del hombro)
     movl(x, y, vel)       línea recta, mm                (marco del hombro)
-    pinza(grados)
+    pinza(grados, ms)     ms = en cuánto tiempo llega (0 = de golpe)
     articulaciones() -> (q1, q2)
     mover(x_base, y_base) para la calibración de la cámara (marco de la BASE)
 
@@ -78,8 +78,8 @@ class RobotSerial:
     def movl(self, x, y, vel=15):
         self._esperar(self._orden(self.r.movl, x, y, vel=int(vel), avisar=True))
 
-    def pinza(self, grados):
-        self._esperar(self._orden(self.r.pinza, int(grados), avisar=True))
+    def pinza(self, grados, ms=0):
+        self._esperar(self._orden(self.r.pinza, int(grados), int(ms), avisar=True))
 
     def articulaciones(self):
         st = self._orden(self.r.estado)
@@ -119,7 +119,7 @@ class RobotSimulado:
         self.q = K.inversa(x, y)
         self._p(f"MOVL ({x:.1f}, {y:.1f}) mm")
 
-    def pinza(self, grados):
+    def pinza(self, grados, ms=0):
         self._p(f"PINZA {grados}")
 
     def articulaciones(self):

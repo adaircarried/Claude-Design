@@ -142,11 +142,11 @@ def test_reanuda_tras_una_pausa():
     partida sigue hasta el final."""
     class RobotQueFallaUnaVez(RobotSimulado):
         fallo = True
-        def pinza(self, g):
+        def pinza(self, g, ms=0):
             if self.fallo and g == 40:
                 self.fallo = False
                 raise RobotError("PARO_EMERGENCIA")
-            super().pinza(g)
+            super().pinza(g, ms)
     oq.time.sleep = lambda s: None
     import random; random.seed(5)
     robot = RobotQueFallaUnaVez(verbose=False)
@@ -213,3 +213,23 @@ def test_recalcular_xy_tras_cambiar_l2():
     x, y = RU.K.directa(10.0, -95.0)
     assert (p["q1"], p["q2"]) == (10.0, -95.0)
     assert p["x"] == pytest.approx(x, abs=0.1) and p["y"] == pytest.approx(y, abs=0.1)
+
+
+def test_la_pinza_abre_y_cierra_con_su_tiempo():
+    """6 dic: la pinza abre y cierra en tiempo_ms (rampa del firmware) para no
+    aventar la ficha. Las rutinas mandan ese tiempo en cada orden de pinza."""
+    class Grabador(RobotSimulado):
+        def __init__(self):
+            super().__init__(verbose=False)
+            self.pinzas = []
+
+        def pinza(self, g, ms=0):
+            self.pinzas.append((g, ms))
+    r = nuevas()
+    r.datos["pinza"]["tiempo_ms"] = 800
+    robot = Grabador()
+    r.ejecutar("TOMAR_FICHA", robot, log=lambda *a: None)
+    r.ejecutar("COL4", robot, log=lambda *a: None)
+    assert robot.pinzas and all(ms == 800 for _, ms in robot.pinzas)
+    del r.datos["pinza"]["tiempo_ms"]                  # rutinas.json viejo
+    assert r.tiempo_pinza() == RU.TIEMPO_PINZA_MS
