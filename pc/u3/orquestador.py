@@ -180,12 +180,22 @@ def tablero_real(cfg) -> dict:
         return cfg["tablero"]
 
 
+def colores_de(cfg):
+    """vision.Colores con lo que diga config.json["colores"]: quién es quién y,
+    si se ajustaron, los rangos HSV (sat_min, val_min, rojo, amarillo)."""
+    import dataclasses
+    import vision as vi
+    campos = {f.name for f in dataclasses.fields(vi.Colores)}
+    return vi.Colores(**{k: (tuple(tuple(r) for r in v) if isinstance(v, list) else v)
+                         for k, v in cfg["colores"].items() if k in campos})
+
+
 def lector_camara(cfg):
     import cv2
     import vision as vi
     cal = vi.Calibracion.cargar("calibracion.json")
     geo = vi.GeometriaTablero(**tablero_real(cfg))
-    col = vi.Colores(humano=cfg["colores"]["humano"], robot=cfg["colores"]["robot"])
+    col = colores_de(cfg)
     cam = abrir_camara_o_explicar(cfg)
     est = vi.LectorEstable(n=8)
     confirmar = cfg.get("confirmar_turno", True)
@@ -547,7 +557,7 @@ def ver_colores(cfg):
         return
     cal = vi.Calibracion.cargar("calibracion.json")
     geo = vi.GeometriaTablero(**tablero_real(cfg))
-    col = vi.Colores(humano=cfg["colores"]["humano"], robot=cfg["colores"]["robot"])
+    col = colores_de(cfg)
     cam = abrir_camara_o_explicar(cfg)
     print("C = imprimir H/S/V de cada celda (fila de arriba primero), Q = salir")
     while True:

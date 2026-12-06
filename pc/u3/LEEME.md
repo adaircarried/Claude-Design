@@ -69,7 +69,7 @@ en el pendant: ENABLE + SETZERO, y las rutinas grabadas (panel Rutinas).
 1. `python orquestador.py --jugar 1` (y 4, 7): ensayo del ciclo TOMAR_FICHA -> COLn -> HOME, sin cámara.
 2. `python orquestador.py --camara`: vista en vivo, sin robot ni calibración. Si abre la cámara de la laptop, **N** pasa a la siguiente y **G** guarda la elegida en `config_local.json` (fuera de git). Acomódala: debe ver el tablero completo y la zona de calibración. Con el ArUco en la pinza, debe salir en verde. F guarda una foto en `camara.png`.
 3. `python orquestador.py --calibrar`: con el tablero RETIRADO. Muestra la cámara en vivo; ESPACIO empieza. Recorre los 9 `puntos_calibracion` y al final dibuja las celdas sobre la imagen. Un error menor de 3 px está bien. Después regresa el tablero a sus topes. La cámara ya no se mueve.
-4. `python orquestador.py --colores`: los círculos deben caer en las celdas; C imprime el H/S/V de cada celda para ajustar `Colores`.
+4. `python orquestador.py --colores`: los círculos deben caer en las celdas; C imprime el H/S/V de cada celda. Los rangos (`sat_min`, `val_min`, `rojo`, `amarillo`) se ajustan en `config.json` → `colores`, sin tocar `vision.py`.
 5. `python orquestador.py`: partida completa.
 
 Con `calibracion.json` hecho, `--camara` también dibuja las celdas: sirve para comprobar antes de cada partida que la cámara no se movió.

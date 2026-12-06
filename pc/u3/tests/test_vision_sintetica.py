@@ -82,3 +82,15 @@ def test_cada_cuadro_se_lee_de_su_propia_imagen():
         f = np.full((300, 300, 3), (0, 0, 220) if rojo else (40, 200, 240), np.uint8)
         assert vi.leer_celda(f, cal, geo, col, 0, 0) == (vi.ROBOT if rojo else vi.HUMANO), i
         del f
+
+
+def test_rangos_de_color_desde_config():
+    """Los rangos HSV se ajustan en config.json sin tocar vision.py."""
+    import orquestador as oq
+    cfg = {"colores": {"_nota": "x", "humano": "amarillo", "robot": "rojo",
+                       "sat_min": 50, "amarillo": [[25, 40]]}}
+    col = oq.colores_de(cfg)
+    assert col.sat_min == 50 and col.amarillo == ((25, 40),)
+    assert col.clasificar((30, 60, 200)) == vi.HUMANO      # S 60 >= 50: ya no es vacía
+    assert col.clasificar((20, 200, 200)) == vi.VACIO      # 20 quedó fuera del amarillo
+    assert col.clasificar((5, 200, 200)) == vi.ROBOT       # rojo, rango por defecto
