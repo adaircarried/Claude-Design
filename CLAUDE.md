@@ -162,6 +162,20 @@ universitario de Control de Robots, con tres parciales evaluados.
 - Dispensador reimpreso del lado lejano, mas largo y mas alto (recomendado:
   ficha a ~340 de la pared del robot y ~400 de la mesa).
 
+## La fuente estaba en 12 V (6 dic 2026)
+
+- La fuente tiene dos modos (12 V / 5 A y 24 V / 2.5 A) y **se trabajo a 12 V
+  desde la U2 sin saberlo**. A 12 V la corriente no alcanza a subir en las
+  bobinas al girar: menos par en movimiento -> pasos perdidos (el hombro "se
+  soltaba", el codo se iba poco a poco). En 24 V: 23.2 V estables en
+  movimiento y el robot regresa a las marcas del cero.
+- **Sospecha**: la relacion 0.844 del codo (poleas de dientes iguales) se
+  midio a 12 V y podria ser perdida de pasos constante, no mecanica.
+  Verificar a 24 V con MOVJ (0, -45): ~361/268 (pared/mesa) = 0.844 es real;
+  ~379/288 = la relacion es 1.0. Si cambia: firmware + `python migrar_codo.py
+  0.844 1.0` (ajusta q2 de rutinas.json para que cada punto quede en el mismo
+  lugar fisico; deja respaldo).
+
 ## Pendientes para la U3
 
 - **La polea del codo patina en ciertas posiciones** (reportado el 30 oct).

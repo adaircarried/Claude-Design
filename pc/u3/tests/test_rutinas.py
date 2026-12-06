@@ -182,3 +182,21 @@ def test_limite_de_velocidad_recorta_todos_los_pasos():
     assert robot.vels and max(robot.vels) <= 30
     assert 15 in robot.vels                       # la bajada lenta no se toca
     assert RU.Rutinas(None, None, CFG).datos["velocidad"]["limite"] == 100
+
+
+def test_migrar_relacion_del_codo_conserva_el_lugar_fisico():
+    """Si la relación del codo pasa de 0.844 a 1.0, cada punto debe seguir en
+    el mismo lugar físico: mismos pasos del motor con la relación nueva."""
+    import migrar_codo as M
+    r = nuevas()
+    antes = [dict(p) for p in r.pasos("COL4") if RU.es_movimiento(p)]
+    M.migrar(r.datos, 0.844, 1.0)
+    despues = [p for p in r.pasos("COL4") if RU.es_movimiento(p)]
+    for a, d in zip(antes, despues):
+        assert d["q1"] == a["q1"]
+        # pasos del motor desde la pose de referencia: (q2 + 90) / relación
+        assert (a["q2"] + 90) / 0.844 == pytest.approx((d["q2"] + 90) / 1.0, abs=1e-2)
+    # la pose de referencia no se mueve
+    d = {"rutinas": {"X": [RU.paso_punto("MOVJ", 0.0, -90.0, 0, 0, 40)]}}
+    M.migrar(d, 0.844, 1.0)
+    assert d["rutinas"]["X"][0]["q2"] == -90.0
