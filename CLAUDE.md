@@ -196,6 +196,16 @@ universitario de Control de Robots, con tres parciales evaluados.
   pendant y el orquestador avisan si el ESP32 responde v1 (no se reflasheo):
   con firmware viejo la pinza salta de golpe y solo se retrasa el DONE.
 
+## Calibracion de la camara sin marcador (6 dic 2026)
+
+- `--calibrar-clic`: clic en el centro de 4 huecos de las esquinas del
+  tablero; sus mm salen de la misma geometria que usa la lectura (x de COL1
+  grabada, pasos 28/24), asi que un error en esa geometria se cancela. Sin
+  robot ni impresora. Clics degenerados -> aviso, no guarda.
+- La calibracion con el ArUco (`--calibrar`) sigue disponible; la pinza se
+  vuelve a cerrar antes de cada punto (auto-soltar de 45 s).
+- `--teclado`: partida real sin camara (plan B para evidencia).
+
 ## Pendientes para la U3
 
 - **La polea del codo patina en ciertas posiciones** (reportado el 30 oct).

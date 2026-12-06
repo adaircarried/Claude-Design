@@ -61,6 +61,8 @@ class Calibracion:
         if len(r) < 4:
             raise ValueError("Se necesitan al menos 4 pares")
         H, _ = cv2.findHomography(r, p, cv2.RANSAC if len(r) > 4 else 0, 3.0)
+        if H is None:
+            raise ValueError("Puntos degenerados (repetidos o en línea): no hay homografía")
         cal = cls(H)
         cal.error_px = float(np.mean(np.linalg.norm(cal.robot_a_imagen(r) - p, axis=1)))
         return cal

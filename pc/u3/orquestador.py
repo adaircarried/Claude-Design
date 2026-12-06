@@ -11,6 +11,7 @@ Uso:
     python orquestador.py --sim                juego simulado (teclado como cámara)
     python orquestador.py                      juego real (cámara y robot)
     python orquestador.py --calibrar           calibración cámara a robot (ArUco en la pinza)
+    python orquestador.py --calibrar-clic      calibración sin marcador: clic en 4 huecos
     python orquestador.py --jugar 4            ciclo a ciegas: toma una ficha y la suelta en la columna 4
     python orquestador.py --rutina COL3        ejecuta una rutina suelta
     python orquestador.py --colores            lectura en vivo para ajustar los colores
@@ -561,6 +562,81 @@ def calibrar(cfg, robot):
           "círculos caigan en las celdas.")
 
 
+# ------------------------------------------------ calibración con clics
+# Huecos que se marcan, en orden: (fila, columna) con fila 0 = abajo y
+# columna 0 = columna 1 (la más cercana a la pared del robot).
+ESQUINAS_CLIC = ((0, 0), (0, 6), (5, 6), (5, 0))
+NOMBRES_ESQUINA = ("columna 1, fila de ABAJO", "columna 7, fila de ABAJO",
+                   "columna 7, fila de ARRIBA", "columna 1, fila de ARRIBA")
+
+
+def calibracion_por_clics(geo, clics):
+    """Homografía robot (mm, marco de la base) -> imagen (px) con los centros
+    de 4 huecos marcados a mano. La posición de cada hueco en mm sale de la
+    misma geometría que usa la lectura (x de COL1 grabada, pasos del tablero),
+    así que un error en esa geometría se cancela: se muestrea donde se marcó."""
+    import vision as vi
+    c = geo.centros()
+    return vi.Calibracion.desde_pares([c[f, k] for f, k in ESQUINAS_CLIC], clics)
+
+
+def calibrar_con_clics(cfg):
+    """--calibrar-clic: sin marcador ni robot. Clic en el centro de 4 huecos
+    de las esquinas; luego se dibujan los 42 huecos para comprobar.
+    ENTER = guardar, R = repetir, Q = salir sin guardar."""
+    import cv2
+    import vision as vi
+    geo = vi.GeometriaTablero(**tablero_real(cfg))
+    cam = abrir_camara_o_explicar(cfg)
+    clics = []
+
+    def al_clic(evento, x, y, *_):
+        if evento == cv2.EVENT_LBUTTONDOWN and len(clics) < len(ESQUINAS_CLIC):
+            clics.append((float(x), float(y)))
+
+    cv2.namedWindow("calibrar")
+    cv2.setMouseCallback("calibrar", al_clic)
+    print("Columna 1 = la más cercana a la pared del robot (puede salir a la derecha en la imagen).")
+    guardada = False
+    while True:
+        ok, frame = cam.read()
+        if not ok:
+            continue
+        img = frame.copy()
+        for u, v in clics:
+            cv2.drawMarker(img, (int(u), int(v)), (0, 255, 0), cv2.MARKER_CROSS, 24, 2)
+        if len(clics) < len(ESQUINAS_CLIC):
+            lineas = [(f"Clic en el CENTRO del hueco: {NOMBRES_ESQUINA[len(clics)]}", (0, 255, 255)),
+                      ("R = empezar de nuevo   Q = salir", (255, 255, 255))]
+        else:
+            try:
+                cal = calibracion_por_clics(geo, clics)
+            except ValueError:
+                cal = None
+            if cal is None:
+                lineas = [("Esos 4 clics no sirven (repetidos o en linea): R = repetir", (0, 0, 255))]
+            else:
+                img = dibujar_ayudas(frame, cfg, cal, geo)
+                lineas = [("Los circulos deben caer en el centro de los 42 huecos", (0, 255, 255)),
+                          ("ENTER = guardar   R = repetir   Q = salir sin guardar", (255, 255, 255))]
+        _texto(img, lineas)
+        cv2.imshow("calibrar", img)
+        k = cv2.waitKey(1) & 0xFF
+        if k in (ord("r"), ord("R")):
+            clics.clear()
+        elif k in (13, 10) and len(clics) == len(ESQUINAS_CLIC) and cal is not None:
+            cal.guardar("calibracion.json")
+            print("Calibración guardada en calibracion.json. Revisa la lectura con --colores.")
+            guardada = True
+            break
+        elif k in (ord("q"), ord("Q"), 27):
+            print("Salida sin guardar")
+            break
+    cam.release()
+    cv2.destroyAllWindows()
+    return guardada
+
+
 def ver_colores(cfg):
     """Muestra la lectura en vivo sobre la imagen. Tecla C: imprime el H/S/V
     medio de cada celda (para ajustar los rangos de vision.Colores).
@@ -604,6 +680,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sim", action="store_true", help="juego simulado, sin robot ni cámara")
     ap.add_argument("--calibrar", action="store_true", help="calibración cámara a robot")
+    ap.add_argument("--calibrar-clic", action="store_true",
+                    help="calibración sin marcador: clic en 4 huecos de las esquinas (sin robot)")
     ap.add_argument("--jugar", type=int, metavar="COL", help="ciclo a ciegas: toma y suelta en COL (1 a 7)")
     ap.add_argument("--rutina", metavar="NOMBRE", help="ejecuta una rutina: HOME, TOMAR_FICHA, COL1..COL7")
     ap.add_argument("--colores", action="store_true", help="lectura en vivo para ajustar colores (sin robot)")
@@ -617,6 +695,12 @@ def main():
     if a.camara is not None:
         try:
             ver_camara(cfg, None if a.camara < 0 else a.camara)
+        except RuntimeError as e:
+            print(e)
+        return
+    if a.calibrar_clic:
+        try:
+            calibrar_con_clics(cfg)
         except RuntimeError as e:
             print(e)
         return

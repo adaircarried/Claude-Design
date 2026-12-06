@@ -141,3 +141,36 @@ def test_ajustar_luz_y_guardar(entorno, monkeypatch):
     aj = json.load(open("config_local.json"))["camara_ajustes"]
     assert aj["exposicion"] == -3 and aj["balance_blancos_K"] == 3000
     assert oq.ajustes_camara(dict(cfg, camara_ajustes=aj))["exposicion"] == -3
+
+
+def test_calibrar_con_clics(entorno, monkeypatch):
+    """Sin marcador: clic en 4 huecos de las esquinas. Los 42 huecos deben caer
+    donde la homografía real los pone, y ENTER guarda calibracion.json."""
+    import vision as vi
+    cfg, robot = entorno
+    geo = vi.GeometriaTablero(**oq.tablero_real(cfg))
+    reales = [tuple(r2i([geo.centros()[f, k]])[0]) for f, k in oq.ESQUINAS_CLIC]
+    cal = oq.calibracion_por_clics(geo, reales)
+    todos = geo.centros().reshape(-1, 2)
+    assert np.allclose(cal.robot_a_imagen(todos), r2i(todos), atol=0.5)
+
+    # La ventana: 4 clics (con uno de más que se ignora), R para repetir,
+    # otros 4 clics y ENTER.
+    cb = {}
+    monkeypatch.setattr(cv2, "namedWindow", lambda *a: None)
+    monkeypatch.setattr(cv2, "setMouseCallback", lambda w, f: cb.setdefault("f", f))
+    # 5 clics en el mismo punto: no hay homografía; ENTER no debe guardar
+    acciones = iter([lambda: [cb["f"](cv2.EVENT_LBUTTONDOWN, 1, 1) for _ in range(5)], 13, ord("r")] +
+                    [lambda p=p: cb["f"](cv2.EVENT_LBUTTONDOWN, p[0], p[1]) for p in reales] +
+                    [13])
+
+    def tecla(*a):
+        x = next(acciones)
+        if callable(x):
+            x()
+            return 255
+        return x
+    monkeypatch.setattr(cv2, "waitKey", tecla)
+    assert oq.calibrar_con_clics(cfg)
+    guardada = vi.Calibracion.cargar("calibracion.json")
+    assert np.allclose(guardada.robot_a_imagen(todos), r2i(todos), atol=1.0)
