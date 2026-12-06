@@ -97,7 +97,7 @@
  *   L2 = eje del codo   -> CENTRO DE LA FICHA sujeta en la pinza
  * Antes eran 200 y 150 mm (brazo de la U2, sin pinza). */
 #define LINK_L1_MM              192.0f  /* 30 nov: 227 (pared->codo) - 35 (pared->hombro) */
-#define LINK_L2_MM              190.0f
+#define LINK_L2_MM              195.0f  /* 6 dic: 402 - 207 (ficha sujeta como en la rutina) */
 
 /* Marco de referencia del firmware: origen en el EJE DEL HOMBRO, +X alejandose
  * de la pared, +Y hacia arriba. El programa de la PC usa el marco de la BASE
@@ -107,15 +107,15 @@
 #define SHOULDER_HEIGHT_MM      402.0f  /* H: mesa -> eje del hombro, medido */
 
 /* Espacio de trabajo util: anillo entre R_MIN y R_MAX.
- * El limite teorico es [|l1-l2|, l1+l2] = [2, 382] mm, pero se recorta con
- * margen: en r = 382 el brazo esta completamente estirado y la cinematica
+ * El limite teorico es [|l1-l2|, l1+l2] = [3, 387] mm, pero se recorta con
+ * margen: en r = 387 el brazo esta completamente estirado y la cinematica
  * inversa es singular (acos de un argumento que roza 1.0, cond. numerica
  * pesima y velocidades articulares que se disparan). En el otro extremo
  * manda el limite de q2 (ver kin_effective_r_min). */
 #define WS_R_MIN_MM             60.0f
 /* Se calcula desde los eslabones: si se corrige L1 o L2, el radio maximo se
  * corrige solo. Si quedara por encima de l1+l2, la inversa aceptaria puntos
- * que el brazo no alcanza. Con 192 + 190 da 377 mm: el dispensador (r = 369)
+ * que el brazo no alcanza. Con 192 + 195 da 382 mm: el dispensador (r = 369)
  * entra con holgura; con el codo a -19 grados la inversa sigue bien
  * condicionada. */
 #define WS_R_MAX_MARGIN_MM      5.0f

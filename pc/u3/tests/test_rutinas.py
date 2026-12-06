@@ -187,7 +187,7 @@ def test_limite_de_velocidad_recorta_todos_los_pasos():
 def test_migrar_relacion_del_codo_conserva_el_lugar_fisico():
     """Si la relación del codo pasa de 0.844 a 1.0, cada punto debe seguir en
     el mismo lugar físico: mismos pasos del motor con la relación nueva."""
-    import migrar_codo as M
+    import migrar_puntos as M
     r = nuevas()
     antes = [dict(p) for p in r.pasos("COL4") if RU.es_movimiento(p)]
     M.migrar(r.datos, 0.844, 1.0)
@@ -200,3 +200,16 @@ def test_migrar_relacion_del_codo_conserva_el_lugar_fisico():
     d = {"rutinas": {"X": [RU.paso_punto("MOVJ", 0.0, -90.0, 0, 0, 40)]}}
     M.migrar(d, 0.844, 1.0)
     assert d["rutinas"]["X"][0]["q2"] == -90.0
+
+
+def test_recalcular_xy_tras_cambiar_l2():
+    """6 dic: L2 pasó de 190 a 195. x, y de cada punto se recalculan con sus
+    ángulos (lo que el robot tenía al grabar), que no cambian."""
+    import migrar_puntos as M
+    d = {"rutinas": {"X": [RU.paso_punto("MOVL", 10.0, -95.0, 0.0, 0.0, 40),
+                           {"tipo": "PINZA", "accion": "abrir"}]}}
+    assert M.recalcular_xy(d) == 1
+    p = d["rutinas"]["X"][0]
+    x, y = RU.K.directa(10.0, -95.0)
+    assert (p["q1"], p["q2"]) == (10.0, -95.0)
+    assert p["x"] == pytest.approx(x, abs=0.1) and p["y"] == pytest.approx(y, abs=0.1)

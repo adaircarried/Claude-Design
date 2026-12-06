@@ -173,13 +173,15 @@ universitario de Control de Robots, con tres parciales evaluados.
   midio a 12 V y podria ser perdida de pasos constante, no mecanica.
   Verificar a 24 V con MOVJ (0, -45): ~361/268 (pared/mesa) = 0.844 es real;
   ~379/288 = la relacion es 1.0. Si cambia: firmware + `python migrar_codo.py
-  0.844 1.0` (ajusta q2 de rutinas.json para que cada punto quede en el mismo
+  0.844 1.0` -> ahora `python migrar_puntos.py codo 0.844 1.0` (ajusta q2 de rutinas.json para que cada punto quede en el mismo
   lugar fisico; deja respaldo).
 - **Verificado a 24 V (6 dic):** MOVJ (0, -45) -> 361/261. La X cuadra exacta
   con 0.844: la relacion es MECANICA, no era perdida de pasos. No se migra.
   La altura salio 7 mm abajo (268 esperado): con la ficha sujeta como en la
-  rutina, L2 podria ser ~195 en vez de 190. Pendiente: altura en la pose de
-  cero con la ficha sujeta (212 = L2 190; 207 = L2 195).
+  rutina, L2 podria ser ~195 en vez de 190. Medido en la pose de cero con la
+  ficha sujeta: 207 -> **L2 = 195** (config.h y cinematica.py; R_MAX = 382).
+  Tras cambiar L1/L2: `python migrar_puntos.py xy` recalcula x, y de cada
+  punto de rutinas.json con sus angulos (si no, los MOVL se correrian).
 
 ## Pendientes para la U3
 
@@ -239,7 +241,7 @@ cd pc && python -m unittest test_protocolo  # tests del lado de la PC
 ## Hardware
 
 ESP32 DevKit V1 · 2 × NEMA 17 con reductor 5:1 · 2 × TB6600 a 1/16 ·
-sin finales de carrera · 44.444 micropasos/grado · l1=192 mm, l2=190 mm · codo con relacion 0.844.
+sin finales de carrera · 44.444 micropasos/grado · l1=192 mm, l2=195 mm · codo con relacion 0.844.
 
 Pines: PUL 25/32, DIR 26/33, ENA 27 (activo bajo), servo 13, hongo de paro 18.
 

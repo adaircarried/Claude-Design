@@ -360,20 +360,20 @@ static void test_movl_desde_un_borde_redondeado(void)
 }
 
 /* Un MOVJ entre dos poses validas puede pasar fuera del espacio en medio:
- * de (-95,+40) a (-70,-50) el codo cruza por q2 = 0 con el brazo apuntando
+ * de (-95,+40) a (-60,-50) el codo cruza por q2 = 0 con el brazo apuntando
  * hacia abajo y estirado, a y = -408, bajo la mesa. Debe rechazarse ANTES de
  * arrancar, no frenarse a medio camino. */
 static void test_movj_que_baja_de_la_mesa_en_medio(void)
 {
     TEST_ASSERT_TRUE(kin_joints_in_limits(-95.0f, 40.0f));
-    TEST_ASSERT_TRUE(kin_joints_in_limits(-70.0f, -50.0f));
+    TEST_ASSERT_TRUE(kin_joints_in_limits(-60.0f, -50.0f));
     const Point_t pa = kin_forward(-95.0f, 40.0f);
-    const Point_t pb = kin_forward(-70.0f, -50.0f);
+    const Point_t pb = kin_forward(-60.0f, -50.0f);
     TEST_ASSERT_EQUAL(IK_OK, kin_point_in_workspace(pa.x, pa.y));
     TEST_ASSERT_EQUAL(IK_OK, kin_point_in_workspace(pb.x, pb.y));
 
     Point_t fallo;
-    const IkResult_t r = kin_validate_joint_path(-95.0f, 40.0f, -70.0f, -50.0f,
+    const IkResult_t r = kin_validate_joint_path(-95.0f, 40.0f, -60.0f, -50.0f,
                                                  MOVJ_VALIDATE_SAMPLES,
                                                  SUPERVISOR_TOL_DEG,
                                                  SUPERVISOR_TOL_MM, &fallo);

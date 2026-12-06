@@ -20,12 +20,12 @@ import math
 
 # Deben coincidir con LINK_L1_MM, LINK_L2_MM y WS_* de src/config.h
 L1_MM = 192.0                 # 30 nov: 227 (pared -> codo) - 35 (pared -> hombro)
-L2_MM = 190.0                 # eje codo -> centro de la ficha sujeta
+L2_MM = 195.0                 # 6 dic: eje del codo -> centro de la ficha SUJETA (402 - 207)
 Q2_LIM_DEG = 135.0            # A2_MIN/MAX_DEG del firmware
-# Alcance minimo que impone el limite del codo (146.2 mm con 192/190)
+# Alcance minimo que impone el limite del codo (148.1 mm con 192/195)
 R_MIN_EFECTIVO_MM = math.sqrt(L1_MM ** 2 + L2_MM ** 2
                               + 2 * L1_MM * L2_MM * math.cos(math.radians(Q2_LIM_DEG)))
-R_MAX_MM = L1_MM + L2_MM - 5.0   # WS_R_MAX_MM: 377 con 192 + 190
+R_MAX_MM = L1_MM + L2_MM - 5.0   # WS_R_MAX_MM: 382 con 192 + 195
 Y_MIN_MM = -380.0
 X_MIN_MM = -30.0              # pared en X = -35 mm
 H_HOMBRO_MM = 402.0           # mesa -> eje del hombro (marco de la base)
