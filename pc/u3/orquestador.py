@@ -14,6 +14,8 @@ Uso:
     python orquestador.py --jugar 4            ciclo a ciegas: toma una ficha y la suelta en la columna 4
     python orquestador.py --rutina COL3        ejecuta una rutina suelta
     python orquestador.py --colores            lectura en vivo para ajustar los colores
+    python orquestador.py --teclado            juego real SIN cámara: el robot juega y tú
+                                               escribes la columna del humano (plan B)
 """
 from __future__ import annotations
 
@@ -136,10 +138,14 @@ def lector_simulado(juego_ref, auto_humano=None):
             return esperado
         t = juego_ref[0].t
         if auto_humano:
-            col = auto_humano(t)
-        else:
-            col = int(input("Columna del humano (1 a 7): ")) - 1
-        return c4.soltar(t, col, c4.HUMANO)
+            return c4.soltar(t, auto_humano(t), c4.HUMANO)
+        print(c4.texto(t))
+        validas = [c + 1 for c in c4.columnas_validas(t)]
+        while True:
+            r = input(f"¿En qué columna tiró el humano? {validas}: ").strip()
+            if r.isdigit() and int(r) in validas:
+                return c4.soltar(t, int(r) - 1, c4.HUMANO)
+            print("  Escribe solo el número de una columna con espacio")
     return leer
 
 
@@ -591,6 +597,8 @@ def main():
     ap.add_argument("--jugar", type=int, metavar="COL", help="ciclo a ciegas: toma y suelta en COL (1 a 7)")
     ap.add_argument("--rutina", metavar="NOMBRE", help="ejecuta una rutina: HOME, TOMAR_FICHA, COL1..COL7")
     ap.add_argument("--colores", action="store_true", help="lectura en vivo para ajustar colores (sin robot)")
+    ap.add_argument("--teclado", action="store_true",
+                    help="juego con el robot real pero sin cámara: escribes la columna del humano")
     ap.add_argument("--camara", nargs="?", type=int, const=-1, metavar="N",
                     help="vista en vivo para elegir y acomodar la cámara (sin robot ni "
                          "calibración); N = probar la cámara N")
@@ -623,6 +631,10 @@ def main():
             for nombre in nombres:
                 rut.ejecutar(nombre, robot)
             print("Terminado")
+        elif a.teclado:
+            ref = [None]
+            ref[0] = Juego(cfg, robot, lector_simulado(ref), reanudar=preguntar_reanudar)
+            print(ref[0].jugar())
         else:
             print(Juego(cfg, robot, lector_camara(cfg), reanudar=preguntar_reanudar).jugar())
     except (ErrorRutina, Exception) as e:                  # noqa: BLE001

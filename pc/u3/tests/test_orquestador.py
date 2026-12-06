@@ -35,3 +35,15 @@ def test_puntos_de_calibracion_alcanzables():
     o.revisar_puntos_calibracion(json.load(open(ruta, encoding="utf-8"))["puntos_calibracion"])
     with pytest.raises(o.ErrorRutina, match="391 mm"):
         o.revisar_puntos_calibracion([[235, 90], [160, 130], [205, 130], [245, 130]])
+
+
+def test_modo_teclado_valida_la_columna(monkeypatch, capsys):
+    """Plan B (--teclado): el humano escribe su columna; lo inválido se repite."""
+    import builtins
+    respuestas = iter(["9", "x", "", "4"])
+    monkeypatch.setattr(builtins, "input", lambda *a: next(respuestas))
+
+    class J:
+        t = c4.tablero_vacio()
+    t = oq.lector_simulado([J()])()
+    assert t[0][3] == c4.HUMANO and sum(map(sum, t)) == 1
