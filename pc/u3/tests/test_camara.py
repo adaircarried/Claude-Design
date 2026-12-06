@@ -79,6 +79,8 @@ def test_calibrar_recupera_la_homografia(entorno, monkeypatch):
     # Un punto que no se usó al calibrar cae donde la homografía real dice
     assert np.allclose(cal.robot_a_imagen([[250, 160]])[0], r2i([[250, 160]])[0], atol=2.0)
     assert sum(h.startswith("MOVL") for h in robot.historial) == 1 + len(cfg["puntos_calibracion"])
+    # la pinza se vuelve a cerrar antes de cada punto (auto-soltar de 45 s)
+    assert sum(h.startswith("PINZA") for h in robot.historial) == len(cfg["puntos_calibracion"])
 
 
 def test_calibrar_se_cancela_sin_mover(entorno, monkeypatch):

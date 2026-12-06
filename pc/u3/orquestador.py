@@ -510,9 +510,19 @@ def calibrar(cfg, robot):
             return
     pares_r, pares_i = [], []
     total = len(cfg["puntos_calibracion"])
+    # La pinza sostiene la ficha con el ArUco: se vuelve a cerrar antes de
+    # cada punto, porque el firmware la suelta sola a los 45 s sin órdenes y
+    # el recorrido completo dura más que eso.
+    try:
+        rut = Rutinas.cargar(config=cfg)
+        cerrada = None if rut.datos["sin_pinza"] else rut.datos["pinza"]["cerrada"]
+    except (ErrorRutina, OSError, ValueError):
+        cerrada = None
     for n, p in enumerate(cfg["puntos_calibracion"], 1):
         aviso = [(f"Punto {n}/{total}: {p} mm", (255, 255, 255))]
         _mostrar(cam, cfg, 0.1, aviso + [("moviendo...", (0, 165, 255))])
+        if cerrada is not None:
+            robot.pinza(cerrada)
         robot.mover(*p)
         _mostrar(cam, cfg, 1.0, aviso + [("asentando...", (255, 255, 255))])
         uv = None
