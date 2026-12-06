@@ -175,6 +175,11 @@ universitario de Control de Robots, con tres parciales evaluados.
   ~379/288 = la relacion es 1.0. Si cambia: firmware + `python migrar_codo.py
   0.844 1.0` (ajusta q2 de rutinas.json para que cada punto quede en el mismo
   lugar fisico; deja respaldo).
+- **Verificado a 24 V (6 dic):** MOVJ (0, -45) -> 361/261. La X cuadra exacta
+  con 0.844: la relacion es MECANICA, no era perdida de pasos. No se migra.
+  La altura salio 7 mm abajo (268 esperado): con la ficha sujeta como en la
+  rutina, L2 podria ser ~195 en vez de 190. Pendiente: altura en la pose de
+  cero con la ficha sujeta (212 = L2 190; 207 = L2 195).
 
 ## Pendientes para la U3
 
