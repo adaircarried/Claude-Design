@@ -30,6 +30,14 @@ class TestProtocolo(unittest.TestCase):
         self.assertEqual(P.construir(1, P.Cmd.PING).hex(" ").upper(),
                          "AA 00 01 01 00 00 88 50 55")
 
+    def test_aviso_de_firmware_viejo(self):
+        """6 dic: el GRIPPER cambió de sentido (espera -> duración). Un ESP32
+        sin volver a flashear responde v1 y el pendant debe avisarlo."""
+        viejo = P.Pong(1, 115200, 8, 1, 1, 16000)
+        nuevo = P.Pong(P.VERSION_FIRMWARE, 115200, 8, 1, 1, 16000)
+        self.assertFalse(viejo.firmware_al_dia())
+        self.assertTrue(nuevo.firmware_al_dia())
+
     def test_ida_y_vuelta(self):
         t = P.construir(7, P.Cmd.MOVJ, 0, P.FLAG_NOTIFY, P.pl_movj(10000, -10000, 50))
         r = P.Parser().alimentar(t)

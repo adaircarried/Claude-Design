@@ -130,7 +130,7 @@ Toda respuesta devuelve el `SEQ` de la orden que contesta.
 
 | CMD | Nombre | Cuándo | Payload |
 |---|---|---|---|
-| `0x81` | `PONG` | a `PING` | `u8 versión`, `u32 baudios`, `u8 bits`, `u8 paridad` (0 N, 1 E, 2 O), `u8 paro`, `u16 pasos_por_vuelta` |
+| `0x81` | `PONG` | a `PING` | `u8 versión` (2 desde el 6 dic: `GRIPPER` con rampa), `u32 baudios`, `u8 bits`, `u8 paridad` (0 N, 1 E, 2 O), `u8 paro`, `u16 pasos_por_vuelta` |
 | `0x82` | `STATUS` | a `GET_STATUS` | `u8 estado`, `u8 fallo`, `u8 banderas`, `u8 en_cola`, `u8 último_seq_terminado`, `i32 pasos_J1`, `i32 pasos_J2`, `i16 x`, `i16 y` (0.1 mm) |
 | `0x83` | `DIAG` | a `GET_DIAG` | contadores `u16`: tramas_ok, err_crc, err_trama, err_timeout, err_desborde, rechazadas, err_paridad, latencia_µs_máx, latencia_µs_última |
 | `0x90` | `ACK` | orden aceptada | `u8 cmd` |

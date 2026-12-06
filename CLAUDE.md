@@ -192,6 +192,9 @@ universitario de Control de Robots, con tres parciales evaluados.
   (grado a grado en TaskMotion, EXEC_GRIP) y luego `GRIP_SETTLE_MS`; 0 = de
   golpe. `pinza.tiempo_ms` en rutinas.json (600 por defecto), ajustable en el
   pendant ("Abrir/cerrar en ... ms").
+- `PROTO_VERSION` 1 -> 2 por ese cambio de sentido del u16 de GRIPPER. El
+  pendant y el orquestador avisan si el ESP32 responde v1 (no se reflasheo):
+  con firmware viejo la pinza salta de golpe y solo se retrasa el DONE.
 
 ## Pendientes para la U3
 

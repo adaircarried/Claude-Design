@@ -617,6 +617,10 @@ class Pendant:
             self.cola_gui.put(("fn", ok))
             self.log(f"✓ Conectado en {puerto}: firmware v{pong.version}, bus {pong.bus()}, "
                      f"{pong.pasos_por_vuelta} pasos por vuelta", "ok")
+            if not pong.firmware_al_dia():
+                self.log(f"✗ El ESP32 tiene firmware VIEJO (v{pong.version}; este programa espera "
+                         f"v{P.VERSION_FIRMWARE}). Vuelve a flashear: sin eso la pinza no abre ni "
+                         f"cierra lento y faltan las últimas correcciones.", "err")
         threading.Thread(target=tarea, daemon=True).start()
 
     # =========================================================================

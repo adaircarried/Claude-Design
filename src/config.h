@@ -389,7 +389,10 @@
 #define COMMS_TICK_MS           1       /* TaskComms vacia el UART cada 1 ms */
 
 /* --- Trama (docs/PROTOCOLO_U2.md, seccion 3) ------------------------------- */
-#define PROTO_VERSION           1
+/* Version del protocolo, viaja en el PONG. 2 (6 dic 2026): el u16 de GRIPPER
+ * es la DURACION del movimiento (rampa), no una espera. El pendant avisa si
+ * el ESP32 trae una version anterior (firmware sin volver a flashear). */
+#define PROTO_VERSION           2
 #define FRAME_SOF               0xAA    /* no es ASCII: no se confunde con texto */
 #define FRAME_EOF               0x55
 #define FRAME_MAX_PAYLOAD       32

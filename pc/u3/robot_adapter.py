@@ -44,7 +44,10 @@ class RobotSerial:
         self.r = robot or Robot.conectar(puerto)
         self.latido = latido
         if robot is None:
-            self.r.ping()
+            pong = self.r.ping()
+            if not pong.firmware_al_dia():
+                print(f"AVISO: el ESP32 tiene firmware v{pong.version} y se espera "
+                      f"v{P.VERSION_FIRMWARE}: vuelve a flashear (la pinza no hará la rampa).")
 
     def revisar_listo(self):
         """Antes de jugar: drivers energizados, cero hecho y sin fallos."""

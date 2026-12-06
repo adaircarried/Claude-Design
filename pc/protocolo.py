@@ -169,6 +169,11 @@ def pl_pinza(grados: int, espera_ms: int = 0) -> bytes:
     return struct.pack("<BH", grados, espera_ms)
 
 
+# Versión de firmware que espera este programa (PROTO_VERSION en config.h).
+# 2 = GRIPPER con rampa (6 dic 2026).
+VERSION_FIRMWARE = 2
+
+
 # --- Respuestas decodificadas ---------------------------------------------------
 @dataclass
 class Pong:
@@ -182,6 +187,9 @@ class Pong:
     @staticmethod
     def de(p: bytes) -> "Pong":
         return Pong(*struct.unpack("<BIBBBH", p))
+
+    def firmware_al_dia(self) -> bool:
+        return self.version >= VERSION_FIRMWARE
 
     def coincide_con_pc(self) -> bool:
         return (self.baudios == BAUDIOS and self.bits == BITS and
