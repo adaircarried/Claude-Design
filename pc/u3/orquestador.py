@@ -245,6 +245,23 @@ def lector_camara(cfg):
             if esperado is None and t != actual:
                 return t
         raise TimeoutError("Sin lectura válida del tablero")
+
+    def operador(mensaje):
+        """Pide algo al operador (p. ej. poner la ficha en la pinza) EN la
+        ventana "tablero", que sigue en vivo: se confirma con ENTER o
+        ESPACIO ahí mismo, sin ir a la terminal."""
+        print(mensaje)
+        while True:
+            ok, frame = cam.read()
+            if ok:
+                img = frame.copy()
+                _texto(img, [(mensaje.strip(), (0, 255, 255)),
+                             ("Presiona ENTER o ESPACIO en esta ventana", (255, 255, 255))])
+                cv2.imshow("tablero", img)
+            if (cv2.waitKey(30) & 0xFF) in (13, 10, 32):
+                return ""
+
+    leer.operador = operador
     return leer
 
 
@@ -730,7 +747,9 @@ def main():
             ref[0] = Juego(cfg, robot, lector_simulado(ref), reanudar=preguntar_reanudar)
             print(ref[0].jugar())
         else:
-            print(Juego(cfg, robot, lector_camara(cfg), reanudar=preguntar_reanudar).jugar())
+            lector = lector_camara(cfg)
+            print(Juego(cfg, robot, lector, reanudar=preguntar_reanudar,
+                        operador=lector.operador).jugar())
     except (ErrorRutina, Exception) as e:                  # noqa: BLE001
         print(f"Detenido: {e}")
     finally:

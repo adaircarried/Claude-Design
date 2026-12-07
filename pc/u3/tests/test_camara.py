@@ -174,3 +174,18 @@ def test_calibrar_con_clics(entorno, monkeypatch):
     assert oq.calibrar_con_clics(cfg)
     guardada = vi.Calibracion.cargar("calibracion.json")
     assert np.allclose(guardada.robot_a_imagen(todos), r2i(todos), atol=1.0)
+
+
+def test_operador_confirma_en_la_ventana_de_la_camara(entorno, monkeypatch):
+    """7 dic (entrega): la ficha manual se confirmaba en la terminal y la
+    ventana se quedaba 'sin responder'. Ahora ENTER o ESPACIO en la ventana."""
+    import vision as vi
+    cfg, _ = entorno
+    pr = cfg["puntos_calibracion"]
+    vi.Calibracion.desde_pares(pr, r2i(pr)).guardar("calibracion.json")
+    teclas = iter([255, 255, 13])
+    monkeypatch.setattr(cv2, "waitKey", lambda *a: next(teclas))
+    leer = oq.lector_camara(cfg)
+    assert leer.operador("Pon la ficha ROJA en la pinza") == ""
+    with pytest.raises(StopIteration):          # consumió las tres teclas
+        next(teclas)
