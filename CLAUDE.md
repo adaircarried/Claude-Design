@@ -21,8 +21,9 @@ universitario de Control de Robots, con tres parciales evaluados.
   extremo compilando el firmware real contra un simulador del hardware
   (35 casos) y manejando el pendant en una pantalla virtual. La consola de
   texto ya se probo en el robot real; el pendant, en la fase 4 del 30 oct.
-- **Parcial 3** (30 nov 2026) — vision, pinza SG90, paro de emergencia y
-  logica de juego. Ver la seccion "U3" abajo.
+- **Parcial 3** — **entregado y calificado con 10 (dic 2026).** Vision
+  (calibracion con clics), minimax, pinza MG90S con toma manual asistida,
+  paro de emergencia y partida completa contra el profesor. Ver "U3" abajo.
 
 ## Plan del Parcial 2 (acordado el 4 oct 2026)
 
