@@ -660,7 +660,7 @@ def ver_colores(cfg):
         cv2.imshow("tablero", vi.dibujar_lectura(frame, t, cal, geo))
         k = cv2.waitKey(1) & 0xFF
         if k in (ord("c"), ord("C")):
-            vi.calibrar_colores(frame, cal, geo)
+            vi.calibrar_colores(frame, cal, geo, col)
             print(c4.texto(t))
         elif k in (ord("q"), ord("Q")):
             break

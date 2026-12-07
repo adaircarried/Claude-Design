@@ -119,6 +119,30 @@ class Colores:
     amarillo: tuple = ((18, 38),)
     humano: str = "amarillo"
     robot: str = "rojo"
+    # Votación: una celda es de un color si al menos esta fracción de sus
+    # píxeles lo es. Más robusto que el promedio, que se "deslava" cuando el
+    # círculo toca el borde gris del tablero o el fondo (7 dic: amarillas que
+    # se leían como vacías).
+    fraccion_min: float = 0.35
+
+    def fracciones(self, px):
+        """px: N x 3 (H, S, V). Fracción de píxeles rojos y amarillos."""
+        h, s, v = px[:, 0], px[:, 1], px[:, 2]
+        con_color = (s >= self.sat_min) & (v >= self.val_min)
+        out = {}
+        for nombre in ("rojo", "amarillo"):
+            en = np.zeros(len(px), bool)
+            for a, b in getattr(self, nombre):
+                en |= (h >= a) & (h <= b)
+            out[nombre] = float((en & con_color).mean()) if len(px) else 0.0
+        return out
+
+    def clasificar_pixeles(self, px):
+        f = self.fracciones(px)
+        mejor = max(f, key=f.get)
+        if f[mejor] < self.fraccion_min:
+            return VACIO
+        return HUMANO if mejor == self.humano else ROBOT
 
     def clasificar(self, hsv_medio):
         h, s, v = hsv_medio
@@ -142,6 +166,15 @@ def _hsv_medio(hsv, u, v, r, r_int=0.0):
     return hm, hsv[..., 1][m > 0].mean(), hsv[..., 2][m > 0].mean()
 
 
+def _pixeles(hsv, u, v, r, r_int=0.0):
+    """Píxeles HSV (N x 3) dentro del círculo (o anillo) de la celda."""
+    m = np.zeros(hsv.shape[:2], np.uint8)
+    cv2.circle(m, (int(round(u)), int(round(v))), max(2, int(round(r))), 255, -1)
+    if r_int > 0:
+        cv2.circle(m, (int(round(u)), int(round(v))), int(round(r_int)), 0, -1)
+    return hsv[m > 0].astype(np.float64)
+
+
 def leer_tablero(frame, cal: Calibracion, geo: GeometriaTablero, col: Colores):
     """Matriz 6 x 7 (fila 0 abajo) con 0, 1 (humano) o 2 (robot)."""
     return [[leer_celda(frame, cal, geo, col, f, k) for k in range(COLUMNAS)] for f in range(FILAS)]
@@ -163,7 +196,7 @@ def leer_celda(frame, cal, geo, col, f, k):
     c = geo.centros()[f, k]
     u, v = cal.robot_a_imagen([c])[0]
     esc = np.linalg.norm(cal.robot_a_imagen([c + [1.0, 0]])[0] - (u, v))   # px por mm
-    return col.clasificar(_hsv_medio(hsv, u, v, geo.r_ext * esc, geo.r_int * esc))
+    return col.clasificar_pixeles(_pixeles(hsv, u, v, geo.r_ext * esc, geo.r_int * esc))
 
 
 def leer_jugada(frame, actual, cal, geo, col):
@@ -178,8 +211,9 @@ def leer_jugada(frame, actual, cal, geo, col):
     return t
 
 
-def calibrar_colores(frame, cal, geo):
-    """Imprime el HSV medio de cada celda para ajustar los rangos."""
+def calibrar_colores(frame, cal, geo, col=None):
+    """Imprime, por celda (fila de arriba primero), el H/S/V medio y, si se
+    pasa `col`, el % de píxeles amarillos (A) y rojos (R) que ve la votación."""
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     centros = geo.centros()
     for f in reversed(range(FILAS)):
@@ -187,8 +221,13 @@ def calibrar_colores(frame, cal, geo):
         for k in range(COLUMNAS):
             u, v = cal.robot_a_imagen([centros[f, k]])[0]
             h, s, vv = _hsv_medio(hsv, u, v, 6)
-            fila.append(f"{h:5.0f}/{s:3.0f}/{vv:3.0f}")
-        print("  ".join(fila))
+            txt = f"{h:3.0f}/{s:3.0f}/{vv:3.0f}"
+            if col is not None:
+                esc = np.linalg.norm(cal.robot_a_imagen([centros[f, k] + [1.0, 0]])[0] - (u, v))
+                fr = col.fracciones(_pixeles(hsv, u, v, geo.r_ext * esc, geo.r_int * esc))
+                txt += f" A{100 * fr['amarillo']:3.0f}% R{100 * fr['rojo']:3.0f}%"
+            fila.append(txt)
+        print(" | ".join(fila))
 
 
 def dibujar_lectura(frame, t, cal, geo):

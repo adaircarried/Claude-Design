@@ -5,7 +5,7 @@
   "profundidad_minimax": 6,
   "empieza": "humano",
   "colores": {
-    "_nota": "humano/robot: color de cada jugador (el robot toma del dispensador). Rangos HSV de OpenCV (H 0-179): si --colores lee mal, ajusta con los numeros que imprime la tecla C. Menos de sat_min o val_min = celda vacia.",
+    "_nota": "humano/robot: color de cada jugador (el robot toma del dispensador). Una celda es de un color si al menos fraccion_min de sus pixeles lo son (votacion). Rangos HSV de OpenCV (H 0-179); pixel con color solo si S >= sat_min y V >= val_min. Ajusta con los numeros que imprime la tecla C en --colores.",
     "humano": "amarillo",
     "robot": "rojo",
     "sat_min": 90,
@@ -25,7 +25,8 @@
         18,
         38
       ]
-    ]
+    ],
+    "fraccion_min": 0.35
   },
   "tablero": {
     "x_col1": 166.0,

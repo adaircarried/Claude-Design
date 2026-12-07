@@ -94,3 +94,19 @@ def test_rangos_de_color_desde_config():
     assert col.clasificar((30, 60, 200)) == vi.HUMANO      # S 60 >= 50: ya no es vacía
     assert col.clasificar((20, 200, 200)) == vi.VACIO      # 20 quedó fuera del amarillo
     assert col.clasificar((5, 200, 200)) == vi.ROBOT       # rojo, rango por defecto
+
+
+def test_votacion_no_se_deslava_con_el_borde():
+    """7 dic: amarillas que no se detectaban. Si el círculo de muestreo toca el
+    borde gris, el PROMEDIO baja la saturación y la celda sale vacía; la
+    votación cuenta los píxeles amarillos y la ficha sí se ve."""
+    import numpy as np
+    col = vi.Colores()
+    amarillo_palido = np.tile([28.0, 140.0, 200.0], (55, 1))
+    borde_gris = np.tile([0.0, 10.0, 180.0], (45, 1))
+    px = np.vstack([amarillo_palido, borde_gris])
+    s_media = px[:, 1].mean()
+    assert s_media < col.sat_min                       # el promedio la daría por vacía
+    assert col.clasificar_pixeles(px) == vi.HUMANO     # la votación la ve amarilla
+    # pocas manchas sueltas no cuentan como ficha
+    assert col.clasificar_pixeles(np.vstack([amarillo_palido[:10], np.tile(borde_gris[0], (90, 1))])) == vi.VACIO
