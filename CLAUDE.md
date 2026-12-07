@@ -206,6 +206,14 @@ universitario de Control de Robots, con tres parciales evaluados.
   vuelve a cerrar antes de cada punto (auto-soltar de 45 s).
 - `--teclado`: partida real sin camara (plan B para evidencia).
 
+## Toma manual (7 dic 2026, vispera de la entrega)
+
+- El dispensador no sostiene la ficha a la salida. Casilla "Toma manual" en
+  el panel Rutinas (`toma_manual` en rutinas.json): en vez de TOMAR_FICHA se
+  ejecuta TOMAR_MANUAL (sus puntos, o ninguno = recibe en HOME), abre, el
+  operador pone la ficha y confirma (Enter / Aceptar) y cierra. TOMAR_FICHA
+  queda como respaldo. `faltantes()` solo exige la toma activa.
+
 ## Pendientes para la U3
 
 - **La polea del codo patina en ciertas posiciones** (reportado el 30 oct).

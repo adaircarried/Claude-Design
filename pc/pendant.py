@@ -299,9 +299,15 @@ class Pendant:
         cb.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda _e: self._refrescar_rutina())
         ttk.Button(arriba, text="▶ Ejecutar rutina", command=self.ejecutar_rutina).pack(side="left", padx=4)
+        # Segunda fila: opciones de las rutinas (no caben junto al selector)
+        arriba = ttk.Frame(fr)
+        arriba.pack(fill="x", pady=(3, 0))
         self.var_sin_pinza = tk.BooleanVar(value=self.rut.datos["sin_pinza"])
         ttk.Checkbutton(arriba, text="Sin pinza", variable=self.var_sin_pinza,
                         command=self._cambiar_sin_pinza).pack(side="left", padx=4)
+        self.var_toma_manual = tk.BooleanVar(value=self.rut.datos["toma_manual"])
+        ttk.Checkbutton(arriba, text="Toma manual", variable=self.var_toma_manual,
+                        command=self._cambiar_toma_manual).pack(side="left", padx=2)
         # Límite de velocidad de TODAS las rutinas (y con ella la aceleración):
         # bajarlo cuida la banda del codo, que patina con los tirones.
         self.var_vel_lim = tk.IntVar(value=self.rut.datos["velocidad"]["limite"])
@@ -750,6 +756,10 @@ class Pendant:
         "HOME": "Un punto alto y libre donde descansa el robot (usa + MOVJ).",
         "TOMAR_FICHA": "En orden, por ejemplo: + Abrir, acercarse (+ MOVJ), bajar a la ficha "
                        "(+ MOVL), + Cerrar, subir a un lugar seguro (+ MOVL).",
+        "TOMAR_MANUAL": "Respaldo del dispensador (marca 'Toma manual'): el robot va a estos "
+                        "puntos, abre, TÚ le pones la ficha, confirmas y cierra. Puede quedar "
+                        "vacía: entonces recibe la ficha donde esté (en HOME). No pongas "
+                        "+ Abrir ni + Cerrar: los hace solo.",
     }
     AYUDA_COL = ("El ÚLTIMO punto es el de SOLTAR (ficha 5 mm sobre el embudo): llega 30 mm "
                  "arriba, baja lento y suelta solo. Los anteriores son puntos de paso.")
@@ -965,6 +975,13 @@ class Pendant:
             return
         self._en_hilo("Corregir cero", lambda: (r.fijar_cero(p["q1"], p["q2"]),
                                                 f"corregido {d1:+.2f}° / {d2:+.2f}°")[1])
+
+    def _cambiar_toma_manual(self):
+        self.rut.datos["toma_manual"] = bool(self.var_toma_manual.get())
+        self._guardar_rutinas()
+        self._refrescar_rutina()
+        self.log("Toma: " + ("MANUAL, el robot espera a que le pongas la ficha (TOMAR_MANUAL)"
+                             if self.rut.datos["toma_manual"] else "del dispensador (TOMAR_FICHA)"))
 
     def _cambiar_sin_pinza(self):
         self.rut.datos["sin_pinza"] = bool(self.var_sin_pinza.get())

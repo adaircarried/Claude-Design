@@ -233,3 +233,51 @@ def test_la_pinza_abre_y_cierra_con_su_tiempo():
     assert robot.pinzas and all(ms == 800 for _, ms in robot.pinzas)
     del r.datos["pinza"]["tiempo_ms"]                  # rutinas.json viejo
     assert r.tiempo_pinza() == RU.TIEMPO_PINZA_MS
+
+
+def test_toma_manual_respaldo_del_dispensador():
+    """7 dic: el dispensador no sostiene la ficha. Con toma_manual el robot no
+    va al dispensador: abre, el operador pone la ficha y confirma, y cierra.
+    TOMAR_FICHA queda guardada como respaldo."""
+    class Grabador(RobotSimulado):
+        def __init__(self):
+            super().__init__(verbose=False)
+            self.pinzas = []
+
+        def pinza(self, g, ms=0):
+            self.pinzas.append(g)
+            super().pinza(g, ms)
+    r = nuevas()
+    tomar_ficha = list(r.pasos("TOMAR_FICHA"))
+    r.datos["toma_manual"] = True
+    r.datos["rutinas"]["TOMAR_FICHA"] = []          # ni siquiera hace falta
+    assert "TOMAR_FICHA" not in r.faltantes() and "TOMAR_MANUAL" not in r.faltantes()
+    robot, avisos = Grabador(), []
+    r.tomar(robot, log=lambda *a: None, operador=avisos.append)
+    assert avisos and "ficha" in avisos[0].lower()
+    assert robot.pinzas == [r.datos["pinza"]["abierta"], r.datos["pinza"]["cerrada"]]
+    assert not any(h.startswith(("MOVJ", "MOVL")) for h in robot.historial)   # recibe donde está
+    # con un punto grabado en TOMAR_MANUAL, va primero ahí
+    r.pasos("TOMAR_MANUAL").append(RU.paso_punto("MOVJ", 10.0, -100.0, 0, 0, 40))
+    robot = Grabador()
+    r.tomar(robot, log=lambda *a: None, operador=lambda *a: None)
+    assert robot.historial[0].startswith("MOVJ")
+    # y desactivada, vuelve el dispensador
+    r.datos["toma_manual"] = False
+    r.datos["rutinas"]["TOMAR_FICHA"] = tomar_ficha
+    assert r.nombre_toma() == "TOMAR_FICHA" and "TOMAR_FICHA" not in r.faltantes()
+
+
+def test_partida_simulada_con_toma_manual():
+    import random
+    oq.time.sleep = lambda s: None
+    random.seed(7)
+    r = nuevas()
+    r.datos["toma_manual"] = True
+    avisos = []
+    ref = [None]
+    ref[0] = oq.Juego(dict(CFG, profundidad_minimax=3), RobotSimulado(verbose=False),
+                      oq.lector_simulado(ref, lambda t: random.choice(c4.columnas_validas(t))),
+                      log=lambda *a: None, rutinas=r, operador=avisos.append)
+    assert ref[0].jugar() == "FIN"
+    assert avisos and all("ficha" in a.lower() for a in avisos)

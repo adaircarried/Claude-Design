@@ -5,7 +5,7 @@ Cualquier error -> PAUSA (el robot no se mueve hasta confirmar).
 
 Los movimientos del robot NO están escritos aquí: el orquestador es el
 programa maestro y solo encadena las rutinas enseñadas con el pendant
-(rutinas.json):  HOME -> TOMAR_FICHA -> COLn -> HOME. Ver rutinas.py.
+(rutinas.json):  HOME -> TOMAR_FICHA (o TOMAR_MANUAL) -> COLn -> HOME. Ver rutinas.py.
 
 Uso:
     python orquestador.py --sim                juego simulado (teclado como cámara)
@@ -56,7 +56,7 @@ class Juego:
         self.rut.ejecutar(nombre, self.robot, log=self.log, operador=self.operador)
 
     def tomar_ficha(self):
-        self._rutina("TOMAR_FICHA")
+        self.rut.tomar(self.robot, log=self.log, operador=self.operador)
 
     def soltar_en(self, col):
         self._rutina(f"COL{col + 1}")
@@ -721,7 +721,7 @@ def main():
             calibrar(cfg, robot)
         elif a.jugar or a.rutina:
             rut = Rutinas.cargar(config=cfg)
-            nombres = [a.rutina] if a.rutina else ["TOMAR_FICHA", f"COL{a.jugar}", "HOME"]
+            nombres = [a.rutina] if a.rutina else [rut.nombre_toma(), f"COL{a.jugar}", "HOME"]
             for nombre in nombres:
                 rut.ejecutar(nombre, robot)
             print("Terminado")

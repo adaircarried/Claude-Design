@@ -42,7 +42,7 @@ import cinematica as K  # noqa: E402
 
 ARCHIVO = os.path.join(AQUI, "rutinas.json")
 COLUMNAS = 7
-NOMBRES = ["HOME", "TOMAR_FICHA"] + [f"COL{k}" for k in range(1, COLUMNAS + 1)]
+NOMBRES = ["HOME", "TOMAR_FICHA", "TOMAR_MANUAL"] + [f"COL{k}" for k in range(1, COLUMNAS + 1)]
 
 ALTURA_APROX_MM = 30.0          # las COL llegan 30 mm arriba del punto de soltar
 TIEMPO_PINZA_MS = 600           # abrir/cerrar en este tiempo (suave, no avienta la ficha)
@@ -62,6 +62,7 @@ def datos_vacios() -> dict:
         "pinza": {"abierta": 90, "cerrada": 90, "tiempo_ms": TIEMPO_PINZA_MS},
         "velocidad": {"traslado": 60, "bajada": 15, "limite": 100},
         "sin_pinza": False,
+        "toma_manual": False,
         "rutinas": {n: [] for n in NOMBRES},
     }
 
@@ -119,6 +120,7 @@ class Rutinas:
         self.datos.setdefault("velocidad", {"traslado": 60, "bajada": 15})
         self.datos["velocidad"].setdefault("limite", 100)
         self.datos.setdefault("sin_pinza", False)
+        self.datos.setdefault("toma_manual", False)
         self.ruta = ruta
         self.config = config or {}
         tab = self.config.get("tablero")
@@ -233,8 +235,34 @@ class Rutinas:
         return None
 
     def faltantes(self) -> list[str]:
-        """Rutinas que todavía no tienen ningún punto."""
-        return [n for n in NOMBRES if self.indice_final(self.pasos(n)) is None]
+        """Rutinas que el juego necesita y todavía no tienen ningún punto.
+        TOMAR_MANUAL puede quedar vacía (se recibe la ficha donde esté el
+        robot, normalmente HOME) y solo se usa una de las dos tomas."""
+        no_hacen_falta = {"TOMAR_MANUAL", "TOMAR_FICHA" if self.datos["toma_manual"] else ""}
+        return [n for n in NOMBRES if n not in no_hacen_falta
+                and self.indice_final(self.pasos(n)) is None]
+
+    def nombre_toma(self) -> str:
+        return "TOMAR_MANUAL" if self.datos["toma_manual"] else "TOMAR_FICHA"
+
+    def tomar(self, robot, log=print, operador=input):
+        """La toma que esté activa: el dispensador (TOMAR_FICHA) o la manual."""
+        self.ejecutar(self.nombre_toma(), robot, log=log, operador=operador)
+
+    def _tomar_manual(self, robot, log, operador):
+        """Toma MANUAL (respaldo del dispensador): el robot va a sus puntos de
+        TOMAR_MANUAL (si no tiene, se queda donde está: normalmente en HOME),
+        abre, el operador le pone la ficha y confirma, y cierra."""
+        log("▶ TOMAR_MANUAL")
+        for i, p in enumerate(self.pasos("TOMAR_MANUAL")):
+            self._paso(p, robot, log, f"   {i + 1:2d}.")
+        if self.datos["sin_pinza"]:
+            log("   (modo sin pinza: el operador lleva la ficha)")
+            return
+        robot.pinza(self.datos["pinza"]["abierta"], self.tiempo_pinza())
+        operador("Pon la ficha ROJA en la pinza y presiona Enter para que cierre ")
+        robot.pinza(self.datos["pinza"]["cerrada"], self.tiempo_pinza())
+        log("✓ TOMAR_MANUAL terminada")
 
     def por_validar(self) -> list[str]:
         return [n for n in NOMBRES if any(p.get("generado") for p in self.pasos(n))]
@@ -279,6 +307,8 @@ class Rutinas:
     def ejecutar(self, nombre: str, robot, log=print, operador=input):
         """Ejecuta una rutina completa. Robot: interfaz de robot_adapter
         (movj, movl, pinza, articulaciones), bloqueante hasta el DONE."""
+        if nombre == "TOMAR_MANUAL":
+            return self._tomar_manual(robot, log, operador)
         pasos = self.pasos(nombre)
         final = self.indice_final(pasos)
         if final is None:
